@@ -422,6 +422,29 @@ class ProcessTests(unittest.TestCase):
                 runtime.smoke_owned_page_via_managed_cli("example1", config)
         self.assertEqual(exc.exception.status, "browser_cleanup_failed")
 
+    def test_chrome_kernel_install_requires_complete_and_valid_version(self):
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value='{"status":"completed"}'
+        ) as cli:
+            result = runtime.install_chrome_kernel_confirmed("157")
+        self.assertEqual(result, {"installed": True, "kernel_type": "Chrome",
+                                  "kernel_version": "157"})
+        self.assertEqual(cli.call_args.args[0], "download-kernel")
+        self.assertEqual(json.loads(cli.call_args.kwargs["args"][0]),
+                         {"kernel_type": "Chrome", "kernel_version": "157"})
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value='{"status":"installing"}'
+        ):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.install_chrome_kernel_confirmed("157")
+        self.assertEqual(exc.exception.status, "kernel_installation_unverified")
+        with patch.object(runtime, "_verified_managed_cli") as verified:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.install_chrome_kernel_confirmed("bad")
+        self.assertEqual(exc.exception.status, "invalid_kernel_version")
+        verified.assert_not_called()
+
+
 
 if __name__ == "__main__":
     unittest.main()
