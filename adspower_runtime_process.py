@@ -50,6 +50,13 @@ def _cli(command, timeout=15, args=()):
     env = {key: value for key, value in os.environ.items() if key in keep}
     if os.environ.get("ADS_API_KEY"):
         env["ADS_API_KEY"] = os.environ["ADS_API_KEY"]
+    # The vendor accepts API_PORT at bootstrap (as used by our live CI).
+    # Pass only a valid numeric port; never inherit arbitrary Node flags.
+    port = os.environ.get("API_PORT")
+    if port is not None:
+        if not port.isdecimal() or not 1024 <= int(port) <= 65535:
+            raise ProcessError("invalid_port")
+        env["API_PORT"] = port
     env["HOME"] = str(home)
     env["XDG_CONFIG_HOME"] = str(home)
     env["XDG_DATA_HOME"] = str(home)

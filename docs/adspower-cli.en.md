@@ -157,3 +157,20 @@ ssh -N -L 8092:127.0.0.1:8092 your-vps
 ```
 
 Open `http://127.0.0.1:8092` locally while the VPS runs `python -m web.server` using its default `127.0.0.1:8092` binding. The tunnel allows remote administration without exposing the raw AdsPower Local API, CDP port, or WebUI publicly. Use a trusted SSH account and device; server firewall/SSH configuration remains administrator-managed.
+
+
+## Optional same-user Docker deployment (Linux AMD64)
+
+The legacy `compose.adspower.yaml` sidecar runs as a different process/user/filesystem from the app, so it cannot satisfy the project's same-user Node child/process attestation. The standalone vendor HTTP Local API has also accepted invalid/missing Bearer tokens in live tests. **Do not treat the legacy sidecar as a verified secure browser-management path.**
+
+`compose.adspower-managed.yaml` builds the optional `adspower-runtime` Dockerfile target. This adds only Node.js 22 and npm to the existing application image; it does **not** bundle/install/distribute the official AdsPower CLI or its Chrome kernels during image build. The app and CLI run as the same non-root `grok` UID 10001, with a private named volume for the actual CLI install and runtime data. Plain `docker build .` still selects the original lightweight application image.
+
+On a trusted Linux AMD64 VPS with Docker host networking support, export your `ADS_API_KEY` and run:
+
+```bash
+docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --build
+```
+
+Optionally set `ADSPOWER_CLI_API_PORT` (default 50325; numeric 1024–65535) if this host already uses the default port. Open an SSH tunnel to the server's `127.0.0.1:8092` WebUI, explicitly enable the AdsPower feature, confirm installation of the official CLI, start the verified local runtime, install the matching Chrome kernel, and open a preselected owned profile. Do not place API keys in JSON or Git.
+
+**Security boundary:** this optional Linux-only Compose uses `network_mode: host`, removes inherited published ports, and forces Uvicorn to listen at `127.0.0.1:8092` so privileged WebUI requests retain true localhost origin/client semantics. Host networking shares the entire VPS networking namespace. The unprotected upstream CLI Local API also becomes reachable to other local host processes, so **only use this on a trusted single-tenant machine**. Do not combine the legacy and same-user AdsPower Compose overlays. The Debian container's actual vendor Chrome kernel/CDP live behavior remains unverified; CI only checks image build, user permissions, Node/npm and localhost routing.
