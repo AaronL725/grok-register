@@ -55,23 +55,37 @@ def _npm(args, timeout):
     # Pass the minimum environment required for public npm downloads.
     allowed = {"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
                "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
-               "http_proxy", "https_proxy", "no_proxy"}
+               "http_proxy", "https_proxy", "no_proxy",
+               "NODE_EXTRA_CA_CERTS", "NODE_USE_ENV_PROXY"}
     env = {key: value for key, value in os.environ.items() if key in allowed}
     try:
         result = subprocess.run(
             ["npm", *args], capture_output=True, text=True, timeout=timeout,
             check=False, env=env,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise InstallError("npm 命令执行失败或超时") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise InstallError("npm_timeout") from exc
+    except OSError as exc:
+        raise InstallError("npm_launch_failed") from exc
     if result.returncode:
-        raise InstallError("官方 npm 软件包查询或安装失败")
+        # Return a fixed diagnostic category only; npm output can include
+        # credentials, proxy URLs, and private paths.
+        output = (result.stderr or "") + "\n" + (result.stdout or "")
+        if any(code in output for code in (
+                "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+                "UNABLE_TO_GET_ISSUER_CERT", "CERT_HAS_EXPIRED")):
+            raise InstallError("npm_tls_certificate_error")
+        if any(code in output for code in (
+                "EAI_AGAIN", "ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT",
+                "ECONNRESET", "ENETUNREACH", "EHOSTUNREACH")):
+            raise InstallError("npm_network_error")
+        raise InstallError("npm_execution_failed")
     return result.stdout.strip()
 
 
 def preview_latest():
     _prerequisites()
-    data = _npm(["view", f"{PACKAGE}@latest", "version", "--json", f"--registry={REGISTRY}"], 25)
+    data = _npm(["view", f"{PACKAGE}@latest", "version", "--json", f"--registry={REGISTRY}"], 45)
     try:
         version = json.loads(data)
     except ValueError as exc:
