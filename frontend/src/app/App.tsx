@@ -267,6 +267,11 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       cli_auth_or_login_rejected: ['CLI 认证被供应商拒绝：可能是登录状态或 API Key 问题，尚不能断定 Key 无效', 'Vendor rejected CLI authentication: login status or API key may be responsible'],
       runtime_ownership_unverified: ['无法证明本机 CLI 属于项目专用运行时，已拒绝访问', 'Cannot verify that this local CLI belongs to the managed runtime; access denied'],
       runtime_credential_mismatch: ['本机 CLI 保存的启动凭证与当前服务配置不一致', 'Managed CLI startup credential does not match this service configuration'],
+      browser_test_disabled: ['请先开启并保存本机专用 CLI 的自有页面测试选项', 'Enable and save the isolated CLI owned-page test option first'],
+      browser_status_unverified: ['无法确认该环境是否已开启，已拒绝重复启动', 'Cannot verify whether this profile is already open; refusing to start'],
+      browser_page_unverified: ['浏览器连接或受控测试页验证失败', 'Browser connection or owned-page verification failed'],
+      invalid_debug_address: ['AdsPower 返回了无效或非本机 CDP 地址，已拒绝连接', 'AdsPower returned an invalid or non-loopback CDP address; connection blocked'],
+      browser_cleanup_failed: ['浏览器测试后的环境关闭操作失败，请手动检查并关闭', 'Failed to close the browser profile after the test; inspect and close it manually'],
       authentication_not_enforced: ['独立 CLI 的 Local API 未强制校验凭证，已阻止读取环境和页面测试。官方设置是否对独立 CLI 生效尚待供应商确认。', 'Standalone CLI Local API does not enforce authentication; profile access and owned-page tests remain blocked. Vendor confirmation is required for secure standalone configuration.'],
       authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
@@ -410,8 +415,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
         onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
     </div>}
     {enabled && catalogAccess === 'managed_cli_local_process' && <p className="muted">{zh
-      ? '目录来自本机专用 CLI 进程；这是本机隔离访问，不代表供应商 Local API 已启用逐请求 Key 校验。自有页面测试仍需要供应商认证检查。'
-      : 'Catalog provided by the isolated local CLI process, not vendor per-request API Key verification. Owned-page tests still require vendor authentication checks.'}</p>}
+      ? '目录来自本机专用 CLI 进程，不代表供应商 Local API 已启用逐请求 Key 校验。可另行开启“单个环境自有页面测试”，手动验证浏览器内核与 CDP 连接。'
+      : 'Catalog provided by the isolated local CLI process, not per-request API Key verification. Separately enable the single-profile owned-page test to verify browser kernel and CDP connectivity.'}</p>}
     {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
       <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
       <button type="button" className="button button-quiet"
