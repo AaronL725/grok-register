@@ -16,6 +16,8 @@
   "adspower_enabled": false,
   "adspower_managed_cli_readonly": false,
   "adspower_managed_cli_owned_page": false,
+  "adspower_managed_cli_sessions": false,
+  "adspower_active_limit": 1,
   "adspower_kernel_version": "",
   "adspower_profile_limit": 1,
   "adspower_account_quota": null,
