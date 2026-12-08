@@ -264,6 +264,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       cli_timeout: ['CLI 命令超时', 'CLI command timed out'],
       cli_launch_failed: ['无法启动 CLI，请检查安装和运行时权限', 'Could not launch CLI; check installation and permissions'],
       cli_auth_or_login_rejected: ['CLI 认证被供应商拒绝：可能是登录状态或 API Key 问题，尚不能断定 Key 无效', 'Vendor rejected CLI authentication: login status or API key may be responsible'],
+      authentication_not_enforced: ['Local API 未强制校验凭证，已阻止读取环境和页面测试。请通过官方设置启用安全校验。', 'Local API does not enforce authentication; profile access and page tests are blocked. Enable security verification through official settings.'],
+      authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
     return messages[code]?.[zh ? 0 : 1] ?? code
   }
@@ -393,7 +395,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       <button className="button button-quiet" type="button" onClick={() => void refreshRuntime()}>
         {zh ? '检查运行时与既有环境' : 'Check runtime and existing profiles'}
       </button>
-      {runtime && <span className="muted">Local API: {runtime}</span>}
+      {runtime && <span className="muted">Local API: {runtime}{runtime === 'reachable' && (zh ? '（仅可达，不代表云端认证）' : ' (reachable only; cloud authentication unverified)')}</span>}
       {cliStatus && <span className="muted">CLI: {cliStatus}</span>}
       <button type="button" className="button button-quiet"
         disabled={disabled || lifecycleBusy || cliStatus !== 'stopped'}
