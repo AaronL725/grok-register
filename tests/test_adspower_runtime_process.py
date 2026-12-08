@@ -61,6 +61,30 @@ class ProcessTests(unittest.TestCase):
             self.assertEqual(env["HTTPS_PROXY"], "http://proxy.local:3128")
             self.assertNotIn("NODE_OPTIONS", env)
 
+    def test_explicit_cli_port_is_validated_and_inherited(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "ads"
+            binary.write_text("stub")
+            output = Mock(returncode=0, stdout="[i] Adspower program is not running", stderr="")
+            with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
+                runtime, "runtime_home", return_value=Path(directory) / "private"
+            ), patch("subprocess.run", return_value=output) as run, patch.dict(
+                "os.environ", {"API_PORT": "50327"}, clear=True
+            ):
+                runtime.status()
+                self.assertEqual(run.call_args.kwargs["env"]["API_PORT"], "50327")
+            for port in ("0", "80", "65536", "abc", "50325;echo unsafe"):
+                with self.subTest(port=port), patch.object(
+                    runtime, "managed_binary", return_value=binary
+                ), patch.object(runtime, "runtime_home",
+                                return_value=Path(directory) / "private"), patch.dict(
+                    "os.environ", {"API_PORT": port}, clear=True
+                ), patch("subprocess.run") as run:
+                    with self.assertRaises(runtime.ProcessError) as error:
+                        runtime.status()
+                    self.assertEqual(error.exception.status, "invalid_port")
+                    run.assert_not_called()
+
     def test_cli_auth_failure_is_ambiguous_and_sanitized(self):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "cli"
