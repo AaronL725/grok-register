@@ -45,7 +45,10 @@ class AdsPowerRuntimeTests(unittest.TestCase):
             {"profile_id": "p1", "name": "Test", "group_name": "Group",
              "password": "SECRET", "cookie": "cookie-value", "user_proxy_config": {"password": "proxy"}},
         ], "total": 1}}
-        with patch.object(client.opener, "open", return_value=_FakeResponse(response)) as request:
+        denied = {"code": -1, "msg": "API Key mismatch. Please replace it"}
+        with patch.object(client.opener, "open", side_effect=[
+            _FakeResponse(denied), _FakeResponse(denied), _FakeResponse(response)
+        ]) as request:
             with patch.object(runtime, "_MIN_REQUEST_INTERVAL", 0):
                 value = client.profiles()
         self.assertEqual(value["profiles"], [{"profile_id": "p1", "name": "Test", "group_name": "Group"}])
@@ -90,6 +93,9 @@ class AdsPowerRuntimeTests(unittest.TestCase):
                 self.wfile.write(data)
             def do_POST(self):
                 observed.append((self.path, self.headers.get("Authorization")))
+                if self.headers.get("Authorization") != "Bearer only-test":
+                    self.send_error(401)
+                    return
                 payload = {"code": 0, "data": {"list": [
                     {"profile_id": "real_id", "name": "Study", "password": "HIDDEN"}
                 ], "total": 1}}
@@ -103,7 +109,9 @@ class AdsPowerRuntimeTests(unittest.TestCase):
         thread.start()
         try:
             client = runtime.AdsPowerLocalApi(api_key="only-test", port=server.server_port)
-            with patch.object(runtime, "_MIN_REQUEST_INTERVAL", 0):
+            with patch.object(runtime, "_MIN_REQUEST_INTERVAL", 0), patch.object(
+                runtime.secrets, "token_hex", return_value="invalid-test-only"
+            ):
                 self.assertEqual(client.status()["status"], "reachable")
                 listed = client.profiles()
             self.assertEqual(listed["profiles"], [
@@ -112,12 +120,71 @@ class AdsPowerRuntimeTests(unittest.TestCase):
             self.assertNotIn("HIDDEN", json.dumps(listed))
             self.assertEqual(observed, [
                 ("/status", "Bearer only-test"),
+                ("/api/v2/browser-profile/list", None),
+                ("/api/v2/browser-profile/list", "Bearer invalid-test-only"),
                 ("/api/v2/browser-profile/list", "Bearer only-test"),
             ])
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_catalog_blocks_runtime_accepting_no_credentials(self):
+        client = runtime.AdsPowerLocalApi(api_key="private", port=50325)
+        with patch.object(client, "_exchange", return_value={
+            "code": 0, "data": {"list": [{"name": "never-expose"}]}
+        }) as exchange:
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.profiles()
+        self.assertEqual(exc.exception.status, "authentication_not_enforced")
+        self.assertNotIn("never-expose", str(exc.exception))
+        exchange.assert_called_once_with("POST", "/api/v2/browser-profile/list",
+                                         {"page": 1, "limit": 1}, None)
+
+    def test_catalog_blocks_runtime_accepting_wrong_credentials(self):
+        client = runtime.AdsPowerLocalApi(api_key="private", port=50325)
+        with patch.object(client, "_exchange", side_effect=[
+            runtime.RuntimeErrorLocal("authentication_failed"),
+            {"code": 0, "data": {"list": []}},
+        ]) as exchange:
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.profiles()
+        self.assertEqual(exc.exception.status, "authentication_not_enforced")
+        self.assertEqual(exchange.call_count, 2)
+
+    def test_catalog_does_not_treat_generic_error_as_authentication(self):
+        client = runtime.AdsPowerLocalApi(api_key="private", port=50325)
+        with patch.object(client, "_exchange", return_value={
+            "code": -1, "msg": "Internal error",
+        }):
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.profiles()
+        self.assertEqual(exc.exception.status, "authentication_unverified")
+
+    def test_catalog_requires_positive_control_success(self):
+        client = runtime.AdsPowerLocalApi(api_key="private", port=50325)
+        with patch.object(client, "_exchange", side_effect=[
+            runtime.RuntimeErrorLocal("authentication_failed"),
+            runtime.RuntimeErrorLocal("authentication_failed"),
+            {"code": -1, "msg": "API Key mismatch"},
+        ]):
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.profiles()
+        self.assertEqual(exc.exception.status, "vendor_rejected")
+
+    def test_owned_page_blocks_unverified_auth_before_browser_operation(self):
+        client = runtime.AdsPowerLocalApi(api_key="private", port=50325)
+        with patch.object(client, "require_verified_authentication", side_effect=
+                          runtime.RuntimeErrorLocal("authentication_not_enforced")), patch.object(
+            client, "opened"
+        ) as opened, patch.object(client, "open_profile") as start:
+            with self.assertRaises(runtime.RuntimeErrorLocal):
+                runtime.smoke_owned_page("p1", {
+                    "adspower_enabled": True, "adspower_profile_ids": "p1"
+                }, api=client)
+        opened.assert_not_called()
+        start.assert_not_called()
+        self.assertEqual(runtime.scheduler.busy(), [])
 
     def test_opened_profile_with_invalid_debug_address_is_closed(self):
         client = runtime.AdsPowerLocalApi(api_key="test-key", port=50325)
@@ -181,6 +248,8 @@ class AdsPowerRuntimeTests(unittest.TestCase):
             def new_tab(self):
                 return FakeTab()
         class FakeApi:
+            def require_verified_authentication(self):
+                pass
             def opened(self):
                 return []
             def open_profile(self, _profile):

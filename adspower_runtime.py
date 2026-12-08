@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from urllib.error import HTTPError, URLError
@@ -58,15 +59,14 @@ class AdsPowerLocalApi:
                 self.port = 50325
         return self.port
 
-    def _request(self, method, path, body=None):
-        if not self.api_key.strip():
-            raise RuntimeErrorLocal("missing_credentials")
+    def _exchange(self, method, path, body, credential):
         payload = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if credential is not None:
+            headers["Authorization"] = "Bearer " + credential
         request = Request(
             "http://127.0.0.1:" + str(self._get_port()) + path, data=payload,
-            method=method,
-            headers={"Authorization": "Bearer " + self.api_key,
-                     "Content-Type": "application/json"},
+            method=method, headers=headers,
         )
         global _last_api_request
         try:
@@ -95,9 +95,60 @@ class AdsPowerLocalApi:
             raise RuntimeErrorLocal("invalid_response") from exc
         if not isinstance(data, dict):
             raise RuntimeErrorLocal("invalid_response")
+        return data
+
+    def _request(self, method, path, body=None):
+        if not self.api_key.strip():
+            raise RuntimeErrorLocal("missing_credentials")
+        data = self._exchange(method, path, body, self.api_key)
         if data.get("code") not in (None, 0):
             raise RuntimeErrorLocal("vendor_rejected")
         return data
+
+    def _checked_profile_list(self, page, limit):
+        """Fail closed if the local catalog does not enforce API authentication.
+
+        Negative controls are read-only, confined to loopback, rate limited
+        and never returned to callers. A generic error is not evidence that
+        a credential was rejected. This does not verify cloud authentication.
+        """
+        if not self.api_key.strip():
+            raise RuntimeErrorLocal("missing_credentials")
+        path = "/api/v2/browser-profile/list"
+        probe = {"page": 1, "limit": 1}
+        invalid = secrets.token_hex(24)
+        if invalid == self.api_key:
+            invalid = "invalid-test-credential"
+        for credential in (None, invalid):
+            try:
+                response = self._exchange("POST", path, probe, credential)
+            except RuntimeErrorLocal as exc:
+                if exc.status == "authentication_failed":
+                    continue
+                raise
+            if type(response.get("code")) is int and response["code"] == 0:
+                raise RuntimeErrorLocal("authentication_not_enforced")
+            message = response.get("msg")
+            if (response.get("code") not in (None, 0)
+                    and isinstance(message, str)
+                    and any(reason in message.lower() for reason in (
+                        "api key mismatch", "authentication failed",
+                        "api key is required", "invalid api key",
+                    ))):
+                continue
+            raise RuntimeErrorLocal("authentication_unverified")
+        result = self._request("POST", path, {"page": page, "limit": limit})
+        if type(result.get("code")) is not int or result["code"] != 0:
+            raise RuntimeErrorLocal("authentication_unverified")
+        data = result.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+            raise RuntimeErrorLocal("invalid_response")
+        return data
+
+    def require_verified_authentication(self):
+        # Discard the positive control as well; only the catalog result is
+        # allowed to expose sanitized profile metadata.
+        self._checked_profile_list(1, 1)
 
     def status(self):
         # A successful /status response alone does not prove profile API permissions.
@@ -110,10 +161,7 @@ class AdsPowerLocalApi:
     def profiles(self, page=1):
         if type(page) is not int or not 1 <= page <= 1000:
             raise RuntimeErrorLocal("invalid_page")
-        result = self._request("POST", "/api/v2/browser-profile/list", {"page": page, "limit": 50})
-        data = result.get("data")
-        if not isinstance(data, dict) or not isinstance(data.get("list"), list):
-            raise RuntimeErrorLocal("invalid_response")
+        data = self._checked_profile_list(page, 50)
         profiles = []
         for item in data["list"]:
             if not isinstance(item, dict):
@@ -212,6 +260,7 @@ def smoke_owned_page(profile_id, config, api=None):
         raise RuntimeErrorLocal("disabled")
     client = api if api is not None else AdsPowerLocalApi()
     with scheduler.reserve(profile_id, selected_profile_ids(config)):
+        client.require_verified_authentication()
         if profile_id in client.opened():
             raise RuntimeErrorLocal("profile_already_open")
         ws = client.open_profile(profile_id)
