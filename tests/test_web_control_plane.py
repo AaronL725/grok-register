@@ -497,6 +497,26 @@ class WebControlPlaneTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(attempts.status_code, 403)
 
+    def test_database_api_remains_available_with_corrupt_legacy_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "accounts-bad.txt").write_bytes(b"\xff\n")
+            (root / "accounts-good.txt").write_text(
+                "good@example.com----pw----good\n", encoding="utf-8"
+            )
+            with patch.object(self.server, "ROOT", root), patch.object(
+                self.server, "_load_config_if_idle",
+                return_value={"database_path": str(root / "accounts.sqlite3")},
+            ), patch.object(self.server, "_database_cache", {}), patch.dict(
+                "os.environ", {"GROK_REGISTER_OUTPUT_DIR": str(root)}
+            ):
+                response = self.client.get("/api/accounts")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["total"], 1)
+                self.assertEqual(response.json()["items"][0]["email"], "good@example.com")
+                self.assertEqual(self.client.get("/api/stats").status_code, 200)
+                self.assertEqual(self.client.get("/api/jobs/history").status_code, 200)
+
     def test_database_api_imports_existing_legacy_files_before_listing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

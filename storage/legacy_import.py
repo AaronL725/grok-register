@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 import json
+import logging
 from pathlib import Path
 
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 from storage.database import Database
 
@@ -36,13 +37,13 @@ def _summary(path, records, malformed, inserted):
     )
 
 
-def import_legacy_accounts(database, path, email_provider=""):
+def import_legacy_accounts(database, path, email_provider="", *, lock_timeout=30):
     """Import legacy email/password/SSO records without modifying the file."""
     if not isinstance(database, Database):
         raise TypeError("database must be a Database instance")
 
     source = Path(path).expanduser().resolve()
-    with FileLock(str(source) + ".lock", timeout=30):
+    with FileLock(str(source) + ".lock", timeout=lock_timeout):
         records = []
         malformed = 0
         with open(source, "r", encoding="utf-8-sig") as handle:
@@ -69,13 +70,13 @@ def import_legacy_accounts(database, path, email_provider=""):
         return _summary(source, records, malformed, inserted)
 
 
-def import_legacy_pending(database, path, email_provider=""):
+def import_legacy_pending(database, path, email_provider="", *, lock_timeout=30):
     """Import pending records for visibility while leaving recovery files intact."""
     if not isinstance(database, Database):
         raise TypeError("database must be a Database instance")
 
     source = Path(path).expanduser().resolve()
-    with FileLock(str(source) + ".lock", timeout=30):
+    with FileLock(str(source) + ".lock", timeout=lock_timeout):
         records = []
         malformed = 0
         with open(source, "r", encoding="utf-8-sig") as handle:
@@ -111,23 +112,26 @@ def import_legacy_pending(database, path, email_provider=""):
         return _summary(source, records, malformed, inserted)
 
 
-def import_legacy_directory(database, directory, email_provider=""):
-    """Import changed legacy exports and pending queues from one output directory."""
+def import_legacy_directory(database, directory, email_provider="", *, on_error=None):
+    """Import available legacy files; leave failed sources eligible for retry."""
+    report_error = on_error if on_error is not None else logging.getLogger(__name__).warning
     root = Path(directory).expanduser().resolve()
     imported = []
     sources = sorted(root.glob("accounts*.txt"))
     sources.extend(sorted(root.glob("accounts*.txt.pending.jsonl")))
 
     for source in sources:
-        source = source.resolve()
-        stat = source.stat()
-        fingerprint = (stat.st_size, stat.st_mtime_ns)
-        if database.legacy_import_fingerprint(str(source)) == fingerprint:
+        try:
+            source = source.resolve()
+            stat = source.stat()
+            fingerprint = (stat.st_size, stat.st_mtime_ns)
+            if database.legacy_import_fingerprint(str(source)) == fingerprint:
+                continue
+            importer = import_legacy_pending if source.name.endswith(".pending.jsonl") else import_legacy_accounts
+            summary = importer(database, source, email_provider, lock_timeout=0)
+        except (OSError, UnicodeError, Timeout) as exc:
+            report_error("[!] Legacy import skipped: %s (%s)" % (source.name, type(exc).__name__))
             continue
-        if source.name.endswith(".pending.jsonl"):
-            summary = import_legacy_pending(database, source, email_provider)
-        else:
-            summary = import_legacy_accounts(database, source, email_provider)
         database.record_legacy_import(
             str(source), summary.source_size, summary.source_mtime_ns, summary
         )

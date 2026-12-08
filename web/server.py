@@ -76,7 +76,7 @@ def _get_database():
         imported = []
         for directory in dict.fromkeys((ROOT, _output_directory())):
             if directory.is_dir():
-                imported.extend(import_legacy_directory(database, directory, ""))
+                imported.extend(import_legacy_directory(database, directory, "", on_error=_append_log))
     for source, summary in imported:
         _append_log(
             "[*] 读取账号列表时导入旧文件: %s | 新增 %s | 重复 %s | 格式错误 %s"

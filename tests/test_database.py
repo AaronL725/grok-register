@@ -107,6 +107,42 @@ class DatabaseTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE name = 'job_accounts'"
             ).fetchone())
 
+    def test_account_ids_are_not_reused_after_deletion_and_reopen(self):
+        first, _ = self.database.insert_account({"email": "one@example.com", "sso": "one"})
+        self.assertTrue(self.database.delete_account(first))
+        reopened = Database(self.database_path)
+        second, _ = reopened.insert_account({"email": "two@example.com", "sso": "two"})
+        self.assertGreater(second, first)
+        self.assertFalse(reopened.delete_account(first))
+        self.assertEqual(reopened.export_accounts([first]), [])
+        self.assertEqual(reopened.get_account(second)["email"], "two@example.com")
+
+    def test_v7_migration_preserves_accounts_and_related_records(self):
+        path = Path(self.temp_dir.name) / "legacy-v7.sqlite3"
+        with sqlite3.connect(path) as connection:
+            for version in range(1, 8):
+                for statement in _MIGRATIONS[version]:
+                    connection.execute(statement)
+            connection.execute("PRAGMA user_version = 7")
+            connection.execute(
+                """INSERT INTO accounts (id, email, sso, created_at, updated_at)
+                   VALUES (41, 'old@example.com', 'old', '2026-01-01', '2026-01-01')"""
+            )
+            connection.execute(
+                """INSERT INTO account_artifacts (account_id, artifact_type, path, created_at)
+                   VALUES (41, 'legacy_txt', 'accounts.txt', '2026-01-01')"""
+            )
+
+        migrated = Database(path)
+        self.assertEqual(migrated.schema_version(), SCHEMA_VERSION)
+        self.assertEqual(migrated.get_account(41)["email"], "old@example.com")
+        with migrated.connection() as connection:
+            self.assertEqual(connection.execute("SELECT account_id FROM account_artifacts").fetchone()[0], 41)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertTrue(migrated.delete_account(41))
+        new_id, _ = migrated.insert_account({"email": "new@example.com", "sso": "new"})
+        self.assertGreater(new_id, 41)
+
     def test_initialization_is_idempotent(self):
         Database(self.database_path)
         Database(self.database_path)
