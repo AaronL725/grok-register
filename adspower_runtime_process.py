@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import threading
+import time
 
 from adspower_installer import install_root, managed_binary
 
@@ -91,6 +92,10 @@ def _is_managed_vendor_child(pid):
     """Confirm the actual Linux process is the CLI-managed runtime child."""
     try:
         args = (Path("/proc") / str(pid) / "cmdline").read_bytes().split(b"\0")
+        # A filename passed to an unrelated process must not be enough to
+        # classify it as the Node runtime launched by the official CLI.
+        if not args or Path(os.fsdecode(args[0])).name not in {"node", "nodejs"}:
+            return False
         managed_root = install_root().resolve()
         for arg in args:
             if not arg.endswith(b"/cwd/lib/main.min.js"):
@@ -135,9 +140,12 @@ def _clean_owned_vendor_child():
         return False
     _cli("stop", timeout=30)
     # A missing PID file alone does not prove the detached child is gone.
-    if _is_managed_vendor_child(pid):
-        raise ProcessError("runtime_cleanup_unverified")
-    return True
+    # SIGKILL and process reaping can lag slightly behind the vendor command.
+    for _ in range(10):
+        if not _is_managed_vendor_child(pid):
+            return True
+        time.sleep(0.1)
+    raise ProcessError("runtime_cleanup_unverified")
 
 
 def start_confirmed():

@@ -214,11 +214,34 @@ class ProcessTests(unittest.TestCase):
     def test_vendor_pid_file_disappearing_does_not_hide_live_child(self):
         with patch.object(runtime, "_owned_vendor_pid", return_value=123), patch.object(
             runtime, "_is_managed_vendor_child", return_value=True
-        ), patch.object(runtime, "_cli", return_value="") as cli:
+        ), patch.object(runtime, "time") as clock, patch.object(
+            runtime, "_cli", return_value=""
+        ) as cli:
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime._clean_owned_vendor_child()
         self.assertEqual(exc.exception.status, "runtime_cleanup_unverified")
         cli.assert_called_once_with("stop", timeout=30)
+        self.assertEqual(clock.sleep.call_count, 10)
+
+    def test_cleanup_waits_for_delayed_child_exit(self):
+        with patch.object(runtime, "_owned_vendor_pid", return_value=123), patch.object(
+            runtime, "_is_managed_vendor_child", side_effect=[True, True, False]
+        ), patch.object(runtime, "time") as clock, patch.object(
+            runtime, "_cli", return_value=""
+        ) as cli:
+            self.assertTrue(runtime._clean_owned_vendor_child())
+        cli.assert_called_once_with("stop", timeout=30)
+        self.assertEqual(clock.sleep.call_count, 2)
+
+    def test_node_script_argument_on_non_node_process_is_not_owned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            managed = root / "adspower-cli"
+            script = managed / "versions" / "2.1.7" / "cwd" / "lib" / "main.min.js"
+            with patch.object(runtime, "install_root", return_value=managed), patch.object(
+                runtime.Path, "read_bytes", return_value=b"python3\0" + str(script).encode() + b"\0"
+            ):
+                self.assertFalse(runtime._is_managed_vendor_child(12345))
 
     def test_stop_does_not_run_when_already_stopped(self):
         with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
