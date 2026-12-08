@@ -405,10 +405,14 @@ async def adspower_runtime_status(request: Request):
 async def adspower_profiles(request: Request, page: int = Query(default=1, ge=1, le=1000)):
     cfg = _require_adspower_enabled(request)
     from adspower_runtime import AdsPowerLocalApi, RuntimeErrorLocal, selected_profile_ids
+    from adspower_runtime_process import ProcessError, profiles_via_managed_cli
 
     try:
-        result = await run_in_threadpool(lambda: AdsPowerLocalApi().profiles(page))
-    except RuntimeErrorLocal as exc:
+        if cfg.get("adspower_managed_cli_readonly"):
+            result = await run_in_threadpool(profiles_via_managed_cli, page)
+        else:
+            result = await run_in_threadpool(lambda: AdsPowerLocalApi().profiles(page))
+    except (RuntimeErrorLocal, ProcessError) as exc:
         raise HTTPException(status_code=503, detail=exc.status) from exc
     result["selected"] = selected_profile_ids(cfg)
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
