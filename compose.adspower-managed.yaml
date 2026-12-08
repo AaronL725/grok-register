@@ -16,7 +16,8 @@ services:
     image: ${GROK_REGISTER_ADSPOWER_IMAGE:-grok-register:adspower-local}
     environment:
       ADS_API_KEY: ${ADS_API_KEY:?Set ADS_API_KEY in your deployment environment}
-      ADS_LOCAL_API_PORT: "50325"
+      ADS_LOCAL_API_PORT: "${ADSPOWER_CLI_API_PORT:-50325}"
+      API_PORT: "${ADSPOWER_CLI_API_PORT:-50325}"
     volumes:
       - adspower-managed-state:/home/app/.local/share/grok-register
 
