@@ -59,6 +59,15 @@ test('AdsPower diagnostics stay opt-in and use a nullable capacity', async () =>
   assert.ok(!fields.includes("secret('ADS_API_KEY'"))
 })
 
+test('AdsPower npm preview is explicit and CLI state loads without the registry', async () => {
+  const app = await read('../src/app/App.tsx')
+  const panel = app.slice(app.indexOf('function AdsPowerDiagnostics'), app.indexOf('function OverviewPage'))
+  assert.ok(panel.includes("onClick={() => void checkLatest()}"))
+  assert.ok(panel.includes("void api<{status: string}>('/api/adspower/cli-status')"))
+  assert.ok(!panel.includes("void api<AdsPowerInstallPreview>('/api/adspower/install-preview')"))
+  assert.ok(panel.includes("cli_auth_or_login_rejected"))
+})
+
 test('AdsPower runtime and explicit owned-page smoke stay separate from registration', async () => {
   const app = await read('../src/app/App.tsx')
   for (const path of ['/api/adspower/runtime-status', '/api/adspower/profiles', '/api/adspower/smoke']) {

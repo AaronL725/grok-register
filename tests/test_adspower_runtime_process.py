@@ -25,6 +25,42 @@ class ProcessTests(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["env"]["HOME"], str(Path(directory) / "private"))
             self.assertEqual((Path(directory) / "private").stat().st_mode & 0o777, 0o700)
 
+    def test_cli_inherits_trusted_ca_and_not_arbitrary_node_options(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "cli"
+            binary.write_text("stub")
+            output = Mock(returncode=0, stdout="[i] Adspower program is not running", stderr="")
+            with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
+                runtime, "runtime_home", return_value=Path(directory) / "private"
+            ), patch("subprocess.run", return_value=output) as run, patch.dict(
+                "os.environ", {
+                    "ADS_API_KEY": "local-key",
+                    "NODE_EXTRA_CA_CERTS": "/tmp/ca.pem",
+                    "NODE_USE_ENV_PROXY": "1",
+                    "HTTPS_PROXY": "http://proxy.local:3128",
+                    "NODE_OPTIONS": "--require /tmp/untrusted.js",
+                }, clear=True
+            ):
+                runtime.status()
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["NODE_EXTRA_CA_CERTS"], "/tmp/ca.pem")
+            self.assertEqual(env["NODE_USE_ENV_PROXY"], "1")
+            self.assertEqual(env["HTTPS_PROXY"], "http://proxy.local:3128")
+            self.assertNotIn("NODE_OPTIONS", env)
+
+    def test_cli_auth_failure_is_ambiguous_and_sanitized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "cli"
+            binary.write_text("stub")
+            output = Mock(returncode=1, stdout="ERROR - ERR\\nERROR - INVALID", stderr="private-key")
+            with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
+                runtime, "runtime_home", return_value=Path(directory) / "private"
+            ), patch("subprocess.run", return_value=output):
+                with self.assertRaises(runtime.ProcessError) as failure:
+                    runtime._cli("start", timeout=2)
+            self.assertEqual(failure.exception.status, "cli_auth_or_login_rejected")
+            self.assertNotIn("private-key", str(failure.exception))
+
     def test_known_status_variants(self):
         with patch.object(runtime, "_cli", return_value="[i] Adspower program is running at:\n - http://local.adspower.net:50325"):
             self.assertEqual(runtime.status(), {"status": "running", "port": 50325})
