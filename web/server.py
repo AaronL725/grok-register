@@ -392,8 +392,10 @@ async def adspower_cli_lifecycle(request: Request):
 async def adspower_install_kernel(request: Request):
     _require_local_installer(request, write=True)
     cfg = _load_config_if_idle()
-    if not cfg.get("adspower_enabled") or not cfg.get("adspower_managed_cli_owned_page"):
-        raise HTTPException(status_code=409, detail="自有页面测试未启用")
+    if (not cfg.get("adspower_enabled")
+            or not (cfg.get("adspower_managed_cli_owned_page")
+                    or cfg.get("adspower_managed_cli_sessions"))):
+        raise HTTPException(status_code=409, detail="浏览器管理或自有页面测试未启用")
     payload = await request.json()
     if (not isinstance(payload, dict)
             or payload.get("confirm") is not True
