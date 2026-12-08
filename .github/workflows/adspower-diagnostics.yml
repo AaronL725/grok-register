@@ -117,4 +117,9 @@ jobs:
                   assert installer.installed_version() == version
                   assert installer.managed_binary().is_file()
                   print("Real installer package installation verified: " + version)
+                  import adspower_runtime_process as process
+                  with patch.object(process, "runtime_home", return_value=Path(directory) / "runtime-home"):
+                      current = process.status()
+                      assert current["status"] == "stopped", current
+                      print("Official CLI status executable verified in isolated HOME")
           PY
