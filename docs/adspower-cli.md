@@ -133,3 +133,8 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 该管理器使用官方 `get-browser-active` / `open-browser` / `close-browser`，启动时验证本机的 CLI 进程、同一用户、隔离目录与启动凭证匹配，并验证返回的 CDP 地址仅在回环地址上。它维护 `~/.local/share/grok-register/adspower-runtime/managed-profiles.json`（权限 0600），只会关闭由**本项目明确启动**的环境，不接管已被其他程序打开的环境，也不会把 CDP WebSocket、密钥或浏览器内容返回前端。状态文件使用原子更新，跨 WebUI Worker 的操作使用本机文件锁串行化；运行时 PID 变化时，只会在旧记录中所有环境均被核实关闭后重新建立归属。CLI 运行时停止前，必须先关闭本项目启动的环境。此操作为真实浏览器进程的启动和关闭，可能消耗会员资源。
 
 **安全边界：**官方独立 CLI 的原始 HTTP Local API 在 [Actions #48116392058](https://github.com/AaronL725/grok-register/actions/runs/48116392058) 中对无 Key/假 Key 请求同样返回成功，项目**未**绕过或关闭原有的严格逐请求认证检查。本功能仅信任同机验证过的私有 CLI 子进程，且 WebUI 的写入口限于本机同源请求；不能把供应商 Local API 或 CDP 端口暴露到公网或其他不可信进程。该模式不会自动分配到注册 Worker，不会自动轮换环境，也不执行第三方网站操作。已证明实际 Chrome 157/CDP 自有页面操作可行，但此新「持续会话」路径需要后续在目标机器上进行独立的 UI 实机操作验证。
+
+
+### 供本机 Python 程序复用的受控浏览器上下文
+
+项目还提供 `adspower_runtime_process.temporary_managed_browser(profile_id, config)` 上下文管理器。它在已验证的私有 CLI 中打开一个已保存环境，向调用者提供真实的 `DrissionPage.Chromium` 对象，并在退出上下文时关闭该环境、检查 `Inactive`。调用者须自行限制页面操作范围和权限；上下文运行期间会独占项目 CLI 的本机生命周期锁。WebUI 仍只提供明确的自有页面测试，不提供任意目标站点自动化。此 Python API 与长期手动开启的环境是互斥的：它不会接管一个已经打开的环境。
