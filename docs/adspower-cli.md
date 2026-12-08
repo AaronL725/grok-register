@@ -158,3 +158,20 @@ ssh -N -L 8092:127.0.0.1:8092 your-vps
 ```
 
 随后在本地打开 `http://127.0.0.1:8092`。服务器保持 `python -m web.server` 的默认 `127.0.0.1:8092` 监听即可。SSH 隧道让远程操作仍通过服务器的本机 WebUI 入口，不必暴露 AdsPower Local API、CDP 或 WebUI 到公网。请使用受信任的 SSH 账户及设备；本项目不会自动配置服务器防火墙或 SSH。
+
+
+## 可选的同用户 Docker 部署（Linux AMD64）
+
+原 `compose.adspower.yaml` Sidecar 使用独立容器 PID、文件系统和默认 root 用户，无法满足本项目 `_verified_managed_cli()` 对**同一系统用户、私有 CLI 目录和真实 Node 子进程**的归属核验。加之独立 CLI 原始 HTTP Local API 在真实验收中未强制 Bearer Key，**不建议把旧 Sidecar 作为可信的环境管理路径**。
+
+新增 `compose.adspower-managed.yaml`：通过 Dockerfile 的可选 `adspower-runtime` 阶段，在既有 WebUI 镜像内仅额外提供 Node.js 22 和 npm（**不**在构建时安装/发布 AdsPower 运行时或浏览器内核）。应用及官方 CLI 均由 UID 10001 的 `grok` 用户运行；CLI 安装目录和运行时目录放在独立的私有持久卷中。默认 `docker build .` 仍然构建不含 Node/AdsPower 的普通镜像。
+
+管理员在支持 Docker host networking 的受信任 **Linux AMD64 VPS** 上设置 `ADS_API_KEY` 环境变量后，可以执行：
+
+```bash
+docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --build
+```
+
+可选 `ADSPOWER_CLI_API_PORT` 指定 CLI Local API 端口（默认为 50325，必须为 1024–65535），避免与同一 VPS 的其他服务冲突。然后通过前述 SSH 隧道访问本机 `127.0.0.1:8092`，在 WebUI 显式启用 AdsPower 选项、确认安装官方 CLI、启动运行时、安装匹配的 Chrome 内核，并操作已保存的环境。不要把 API Key 写入仓库的 JSON 文件。普通 `compose.yaml` 默认路径不变。
+
+**安全限制：**为了让 WebUI 接收真实的 `127.0.0.1` 来源而无需放宽高权限动作校验，本可选配置使用 `network_mode: host`、清除端口映射，并强制 Uvicorn 监听 `127.0.0.1:8092`。这意味着容器共享 VPS 的**整个主机网络命名空间**；供应商未强制鉴权的 CLI Local API 同样位于主机回环地址，可被同机其他本地进程访问。**仅能用于所有本机账号和容器均可信的受控 VPS**；不适合多租户主机，也不是对供应商鉴权漏洞的修复。切勿同时加载新旧两份 AdsPower Compose 文件。Chrome 内核在此 Debian 容器内能否实际启动，仍须在真实授权环境另行验收；CI 仅验证可构建、同用户身份、Node/npm 和本机管理入口。
