@@ -56,3 +56,22 @@ USER grok
 
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
 CMD ["python", "-m", "uvicorn", "web.server:app", "--host", "0.0.0.0", "--port", "8092"]
+
+
+# Optional, explicit AdsPower CLI management image. The ordinary final image
+# remains unchanged and never downloads the vendor npm package or kernels.
+# The same UID and filesystem are required for managed process ownership.
+FROM runtime AS adspower-runtime
+USER root
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:22-bookworm-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && mkdir -p /home/app/.local/share/grok-register \
+    && chown -R grok:grok /home/app/.local \
+    && node --version \
+    && npm --version
+USER grok
+
+# Keep the no-AdsPower default image as the implicit Docker build target.
+FROM runtime AS default
