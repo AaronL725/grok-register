@@ -20,7 +20,9 @@ _PROFILE = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 
 
 class LiveSessionError(Exception):
-    pass
+    def __init__(self, status):
+        self.status = status
+        super().__init__(status)
 
 
 def _configure_official_cli():
@@ -64,6 +66,7 @@ def run_once():
         "adspower_profile_ids": profile,
         "adspower_active_limit": 1,
     }
+    print("Project managed sessions: checking initial profile state")
     initial = list_managed_sessions(cfg)
     if initial["profiles"] or initial["count"] != 0:
         raise LiveSessionError("unexpected_managed_profiles")
@@ -72,6 +75,7 @@ def run_once():
 
     failure = None
     try:
+        print("Project managed sessions: opening selected existing profile")
         opened = start_managed_profile(profile, cfg)
         if opened.get("status") != "running":
             raise LiveSessionError("project_open_unverified")
@@ -88,11 +92,13 @@ def run_once():
         try:
             recorded = list_managed_sessions(cfg)
             if profile in recorded["profiles"]:
+                print("Project managed sessions: closing project-owned profile")
                 stop_managed_profile(profile, cfg)
         except Exception as exc:
             raise LiveSessionError("project_cleanup_unverified") from exc
     if failure:
         raise LiveSessionError("project_open_or_tracking_failed") from failure
+    print("Project managed sessions: verifying final inactive state")
     final = list_managed_sessions(cfg)
     if final["count"] or final["profiles"] or _active(profile) != "Inactive":
         raise LiveSessionError("project_close_unverified")

@@ -54,20 +54,24 @@ def run_once():
     }
 
     # No vendor binaries or kernels were shipped in the optional Docker image.
+    print("Container stage: install pinned official CLI")
     result = install_confirmed(_PINNED_CLI_VERSION)
     if result.get("version") != _PINNED_CLI_VERSION or not result.get("installed"):
         raise ContainerAcceptanceError("official_cli_installation_unverified")
 
     started = False
     try:
+        print("Container stage: start locally owned runtime")
         state = start_confirmed()
         if state.get("status") != "running":
             raise ContainerAcceptanceError("container_runtime_start_unverified")
         started = True
+        print("Container stage: download and verify official Chrome kernel")
         kernel = install_chrome_kernel_confirmed(version)
         if not kernel.get("installed"):
             raise ContainerAcceptanceError("container_kernel_installation_unverified")
 
+        print("Container stage: real CDP owned-page verification")
         smoke = smoke_owned_page_via_managed_cli(profile, config)
         if (smoke.get("ok") is not True
                 or smoke.get("access_model") != "managed_cli_local_process"):
@@ -77,6 +81,7 @@ def run_once():
         # short-lived page smoke: one explicit open, list, and confirmed close.
         claimed = False
         try:
+            print("Container stage: verify project-managed profile lifecycle")
             opened = start_managed_profile(profile, config)
             claimed = opened.get("status") == "running"
             if not claimed:
@@ -93,6 +98,7 @@ def run_once():
     finally:
         if started:
             try:
+                print("Container stage: clean up vendor runtime")
                 stop_confirmed()
             except (ProcessError, SessionError) as exc:
                 raise ContainerAcceptanceError("container_runtime_cleanup_unverified") from exc
