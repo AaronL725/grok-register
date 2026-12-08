@@ -418,7 +418,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const installKernel = async () => {
-    if (kernelBusy || !kernelVersion || !ownedSmokeEnabled) return
+    if (kernelBusy || !kernelVersion || !(ownedSmokeEnabled || sessionsEnabled)) return
     setKernelBusy(true)
     setKernelMessage('')
     try {
@@ -505,7 +505,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
         ? '仅操作本机 CLI 及已保存的既有环境；不关闭外部启动的环境，不暴露 CDP 地址。'
         : 'Only saved existing profiles in the verified local CLI; never closes externally opened profiles or exposes CDP addresses.'}</p>
     </div>}
-    {enabled && ownedSmokeEnabled && !disabled && kernelVersion && <div className="toolbar-actions">
+    {enabled && (ownedSmokeEnabled || sessionsEnabled) && !disabled && kernelVersion && <div className="toolbar-actions">
       <button type="button" className="button button-quiet"
         disabled={kernelBusy || cliStatus !== 'running'}
         onClick={() => void installKernel()}>{kernelBusy
