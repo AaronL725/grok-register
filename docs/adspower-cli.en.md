@@ -45,7 +45,7 @@ Starting the vendor container requires a separate explicit `up` and actual autho
 
 Run `python -m scripts.adspower_study status` to check the already-running Local API, or `python -m scripts.adspower_study list` to inspect sanitized existing profiles. Once `adspower_profile_ids` is saved, `python -m scripts.adspower_study smoke PROFILE_ID --confirm` explicitly tests one self-authored data: page. The optional container overlay can run `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`. Real API calls can count toward vendor limits; ordinary CI does not execute them.
 
-A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only the first-page count is emitted, and profile details are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. This PR does not claim that the live acceptance has been performed.
+A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only fixed diagnostic categories are printed; profile details and raw vendor responses are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. Passing offline CI does not constitute live account acceptance.
 
 ## Live-test report findings (2026-12-08)
 
