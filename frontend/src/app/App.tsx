@@ -219,6 +219,8 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
       {group.id === 'adspower' && <AdsPowerDiagnostics
         key={String(config.adspower_enabled) + ':' + String(config.adspower_profile_limit) + ':' + String(config.adspower_account_quota) + ':' + String(dirty.size > 0)}
         language={language} enabled={config.adspower_enabled === true}
+        kernelVersion={typeof config.adspower_kernel_version === 'string' ? config.adspower_kernel_version : ''}
+        ownedSmokeEnabled={config.adspower_managed_cli_owned_page === true}
         disabled={disabled || dirty.size > 0} />}
     </section>)}
   </div>
@@ -234,8 +236,9 @@ type AdsPowerDiagnostic = {
   checked_at?: string
 }
 
-function AdsPowerDiagnostics({ language, enabled, disabled }: {
+function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, ownedSmokeEnabled }: {
   language: Language; enabled: boolean; disabled: boolean
+  kernelVersion: string; ownedSmokeEnabled: boolean
 }) {
   const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
   const [checking, setChecking] = useState(false)
@@ -249,6 +252,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
   const [catalogAccess, setCatalogAccess] = useState<string | null>(null)
+  const [kernelBusy, setKernelBusy] = useState(false)
+  const [kernelMessage, setKernelMessage] = useState('')
   const [smokeBusy, setSmokeBusy] = useState(false)
   const [smokeMessage, setSmokeMessage] = useState('')
   const zh = language === 'zh'
@@ -272,6 +277,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       browser_page_unverified: ['浏览器连接或受控测试页验证失败', 'Browser connection or owned-page verification failed'],
       invalid_debug_address: ['AdsPower 返回了无效或非本机 CDP 地址，已拒绝连接', 'AdsPower returned an invalid or non-loopback CDP address; connection blocked'],
       browser_cleanup_failed: ['浏览器测试后的环境关闭操作失败，请手动检查并关闭', 'Failed to close the browser profile after the test; inspect and close it manually'],
+      kernel_installation_unverified: ['内核下载或安装尚未确认完成，请检查官方 CLI 环境', 'Kernel download or installation is not confirmed complete; inspect the official CLI environment'],
+      invalid_kernel_version: ['请填写 Chrome 内核的 2–3 位版本号', 'Enter a 2–3 digit Chrome kernel version'],
       authentication_not_enforced: ['独立 CLI 的 Local API 未强制校验凭证，已阻止读取环境和页面测试。官方设置是否对独立 CLI 生效尚待供应商确认。', 'Standalone CLI Local API does not enforce authentication; profile access and owned-page tests remain blocked. Vendor confirmation is required for secure standalone configuration.'],
       authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
@@ -371,6 +378,19 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       setLifecycleBusy(false)
     }
   }
+  const installKernel = async () => {
+    if (kernelBusy || !kernelVersion || !ownedSmokeEnabled) return
+    setKernelBusy(true)
+    setKernelMessage('')
+    try {
+      await post('/api/adspower/kernel', { confirm: true, version: kernelVersion })
+      setKernelMessage(zh ? '官方 Chrome 内核安装完成' : 'Official Chrome kernel installation completed')
+    } catch (error) {
+      setKernelMessage(readableError(error))
+    } finally {
+      setKernelBusy(false)
+    }
+  }
   const testOwnedPage = async (profileId: string) => {
     if (smokeBusy) return
     setSmokeBusy(true)
@@ -414,6 +434,15 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
         disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
         onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
     </div>}
+    {enabled && ownedSmokeEnabled && !disabled && kernelVersion && <div className="toolbar-actions">
+      <button type="button" className="button button-quiet"
+        disabled={kernelBusy || cliStatus !== 'running'}
+        onClick={() => void installKernel()}>{kernelBusy
+          ? (zh ? '安装内核中…' : 'Installing kernel…')
+          : (zh ? '确认安装 Chrome 内核 ' : 'Confirm Chrome kernel install ') + kernelVersion}</button>
+      <span className="muted">{zh ? '仅安装已保存版本，不会自动启动环境' : 'Installs only the saved version; does not launch a profile'}</span>
+    </div>}
+    {enabled && kernelMessage && <p className="muted">{kernelMessage}</p>}
     {enabled && catalogAccess === 'managed_cli_local_process' && <p className="muted">{zh
       ? '目录来自本机专用 CLI 进程，不代表供应商 Local API 已启用逐请求 Key 校验。可另行开启“单个环境自有页面测试”，手动验证浏览器内核与 CDP 连接。'
       : 'Catalog provided by the isolated local CLI process, not per-request API Key verification. Separately enable the single-profile owned-page test to verify browser kernel and CDP connectivity.'}</p>}
