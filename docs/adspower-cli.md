@@ -45,7 +45,7 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 
 可使用 `python -m scripts.adspower_study status` 检查已启动的 Local API，使用 `python -m scripts.adspower_study list` 查询脱敏的既有环境目录。保存 `adspower_profile_ids` 后，可通过 `python -m scripts.adspower_study smoke 环境ID --confirm` 人工发起仅面向自有 data: 页面的一次浏览器测试。容器研究环境可使用 `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`。这些命令在真实授权账号上可能消费 API 额度，普通 CI 不执行。
 
-另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出第一页数量，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。本 PR 不声称已经完成此项真实验收。
+另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出固定的脱敏测试结论，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。离线测试通过不代表真实账号验收完成。
 
 ## GitHub Actions 安全实机验收（需管理员手动触发）
 
