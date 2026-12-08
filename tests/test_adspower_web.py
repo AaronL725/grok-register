@@ -246,6 +246,46 @@ class AdsPowerWebTests(unittest.TestCase):
             self.assertEqual(server.engine.config, previous)
         self.assertEqual(response.status_code, 500)
 
+    def test_kernel_install_requires_saved_version_and_explicit_opt_in(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_kernel_version="157")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed") as install:
+            response = self.client.post("/api/adspower/kernel",
+                                        json={"confirm": True, "version": "157"})
+        self.assertEqual(response.status_code, 409)
+        install.assert_not_called()
+
+        cfg["adspower_managed_cli_owned_page"] = True
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed") as install:
+            wrong = self.client.post("/api/adspower/kernel",
+                                     json={"confirm": True, "version": "158"})
+            unconfirmed = self.client.post("/api/adspower/kernel",
+                                           json={"confirm": False, "version": "157"})
+        self.assertEqual(wrong.status_code, 400)
+        self.assertEqual(unconfirmed.status_code, 400)
+        install.assert_not_called()
+
+    def test_kernel_install_returns_only_sanitized_success(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True,
+                   adspower_kernel_version="157")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed",
+                 return_value={"installed": True, "kernel_type": "Chrome",
+                               "kernel_version": "157"}) as install:
+            response = self.client.post("/api/adspower/kernel",
+                                        json={"confirm": True, "version": "157"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["installed"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        install.assert_called_once_with("157")
+
+
 
 if __name__ == "__main__":
     unittest.main()
