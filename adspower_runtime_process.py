@@ -3,16 +3,22 @@
 Only the official CLI can manage the vendor child process. This module does
 not operate browser profiles, install kernels, or integrate registration.
 """
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import threading
 
-from adspower_installer import managed_binary
+from adspower_installer import install_root, managed_binary
 
 
 _lifecycle_lock = threading.Lock()
+# Upstream adspower-browser CLI versions currently derive the state filename
+# from MD5("1.0.0"). If that contract changes, fail closed rather than
+# risk signaling an unrelated process.
+_VENDOR_STATE_NAME = hashlib.md5(b"1.0.0").hexdigest()
 
 
 class ProcessError(RuntimeError):
@@ -81,6 +87,48 @@ def status():
     return {"status": "unverified"}
 
 
+def _owned_vendor_pid():
+    """Find a live vendor child inside the managed CLI installation only.
+
+    Never blindly trust the PID stored in the vendor's JSON: that PID may be
+    stale or reused by an unrelated process. We deliberately do not return
+    or log the contents of the vendor file (which can include the API key).
+    """
+    state_file = runtime_home() / ".adspowerCli" / _VENDOR_STATE_NAME
+    try:
+        if state_file.is_symlink() or not state_file.is_file() or state_file.stat().st_size > 16384:
+            return None
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        raw_pid = state.get("pid") if isinstance(state, dict) else None
+        if type(raw_pid) not in (int, str) or not str(raw_pid).isdigit():
+            return None
+        pid = int(raw_pid)
+        if pid <= 1:
+            return None
+        cmdline = Path("/proc") / str(pid) / "cmdline"
+        args = cmdline.read_bytes().split(b"\0")
+        managed_root = install_root().resolve()
+        for arg in args:
+            if not arg.endswith(b"/cwd/lib/main.min.js"):
+                continue
+            path = Path(os.fsdecode(arg))
+            if path.is_absolute() and path.resolve().is_relative_to(managed_root):
+                return pid
+    except (OSError, ValueError, TypeError, OverflowError):
+        return None
+    return None
+
+
+def _clean_owned_vendor_child():
+    """Ask the official CLI to stop *only* a verified managed leftover."""
+    if _owned_vendor_pid() is None:
+        return False
+    _cli("stop", timeout=30)
+    if _owned_vendor_pid() is not None:
+        raise ProcessError("runtime_cleanup_unverified")
+    return True
+
+
 def start_confirmed():
     with _lifecycle_lock:
         if not os.environ.get("ADS_API_KEY", "").strip():
@@ -88,9 +136,22 @@ def start_confirmed():
         before = status()
         if before["status"] != "stopped":
             raise ProcessError("runtime_not_stopped")
-        _cli("start", timeout=90)
+        try:
+            _cli("start", timeout=90)
+        except ProcessError as exc:
+            # The official CLI can exit while its detached Node child remains.
+            # Only clean up a verified child from our isolated runtime HOME.
+            try:
+                _clean_owned_vendor_child()
+            except ProcessError:
+                raise ProcessError("runtime_cleanup_failed") from exc
+            raise
         after = status()
         if after["status"] != "running":
+            try:
+                _clean_owned_vendor_child()
+            except ProcessError as exc:
+                raise ProcessError("runtime_cleanup_failed") from exc
             raise ProcessError("runtime_start_unverified")
         return after
 
@@ -99,9 +160,11 @@ def stop_confirmed():
     with _lifecycle_lock:
         before = status()
         if before["status"] != "running":
-            raise ProcessError("runtime_not_running")
-        _cli("stop", timeout=30)
+            if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
+                raise ProcessError("runtime_not_running")
+        else:
+            _cli("stop", timeout=30)
         after = status()
-        if after["status"] != "stopped":
+        if after["status"] != "stopped" or _owned_vendor_pid() is not None:
             raise ProcessError("runtime_stop_unverified")
         return after

@@ -142,6 +142,57 @@ class ProcessTests(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual(calls, ["start", "stop"])
 
+    def test_start_auth_failure_cleans_verified_detached_child(self):
+        calls = []
+        def fake_cli(command, timeout=15):
+            calls.append(command)
+            if command == "start":
+                raise runtime.ProcessError("cli_auth_or_login_rejected")
+            return ""
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", return_value={"status": "stopped"}
+        ), patch.object(runtime, "_cli", side_effect=fake_cli), patch.object(
+            runtime, "_owned_vendor_pid", side_effect=[123, None]
+        ):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.start_confirmed()
+        self.assertEqual(exc.exception.status, "cli_auth_or_login_rejected")
+        self.assertEqual(calls, ["start", "stop"])
+
+    def test_stop_cleans_owned_child_even_if_api_never_started(self):
+        with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
+            runtime, "_owned_vendor_pid", side_effect=[123, None, None]
+        ), patch.object(runtime, "_cli", return_value="") as cli:
+            result = runtime.stop_confirmed()
+        self.assertEqual(result, {"status": "stopped"})
+        cli.assert_called_once_with("stop", timeout=30)
+
+    def test_never_signal_unverified_pid_from_vendor_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            state_dir = home / ".adspowerCli"
+            state_dir.mkdir()
+            (state_dir / runtime._VENDOR_STATE_NAME).write_text(
+                '{"pid": "123", "apiKey": "sensitive-do-not-log"}', encoding="utf-8"
+            )
+            with patch.object(runtime, "runtime_home", return_value=home), patch.object(
+                runtime, "install_root", return_value=home / "managed"
+            ), patch.object(
+                runtime.Path, "read_bytes", return_value=b"node\0/usr/local/bin/unrelated-program\0"
+            ):
+                self.assertIsNone(runtime._owned_vendor_pid())
+
+    def test_cleanup_failure_is_reported_not_silenced(self):
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", return_value={"status": "stopped"}
+        ), patch.object(runtime, "_cli", side_effect=[
+            runtime.ProcessError("cli_auth_or_login_rejected"),
+            runtime.ProcessError("cli_execution_failed"),
+        ]), patch.object(runtime, "_owned_vendor_pid", return_value=123):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.start_confirmed()
+        self.assertEqual(exc.exception.status, "runtime_cleanup_failed")
+
     def test_stop_does_not_run_when_already_stopped(self):
         with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
             runtime, "_cli"

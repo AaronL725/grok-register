@@ -58,3 +58,7 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 官方 Local API 文档要求最多 **1 次/秒**，因此项目保留了全局 1 秒限流；UI 可能需要数秒完成多个查询。这是兼容性保护，不是需要绕过的性能缺陷。检查 `/status` 仅表示运行时可达，返回的 `authenticated: null` 和 `profile_permission: not_checked` 不表示登录失败；环境目录请求成功才能进一步证明目录权限。数量上限是用户配置元数据，不等于实际会员权益。
 
 官方 npm 依赖过时/漏洞提示应交由供应商修复，项目不会未经验证替换其依赖；使用固定实际发布版本并在可信部署环境审计供应链。可选 Sidecar 的 `latest` 标签可能漂移，正式部署前应固定经过实际验证的镜像摘要。
+
+## 失败启动后的残留进程处理（2026-12-08）
+
+供应商 CLI 在云端认证被拒绝时可能留下独立的 Node 子进程，即使本地 API 未启动。项目在启动失败后会尝试通过官方 `ads stop` 回收**明确属于本项目安装目录且 PID 与隔离 HOME 中供应商状态文件一致**的子进程；手动停止入口也支持清理此类残留。为了避免 PID 复用导致误杀其他进程，只有在 Linux `/proc` 命令行可核对进程实际路径时才执行自动清理。如果状态文件损坏、版本内部格式变更或进程无法归属，将不发送终止信号，需要人工检查。出现 `runtime_cleanup_failed` 或 `runtime_cleanup_unverified` 时不要反复启动，先核实专用运行时的进程状态。WebUI 无法连接时返回 `authenticated: null`，并不代表 Key 无效。
