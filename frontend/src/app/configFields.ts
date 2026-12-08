@@ -123,6 +123,8 @@ export const configGroups: ConfigGroup[] = [
       toggle('adspower_enabled', '启用独立 CLI 工具', 'Enable standalone CLI tools'),
       toggle('adspower_managed_cli_readonly', '允许本机专用 CLI 查询既有环境（不验证逐请求 API Key）', 'Read existing profiles through isolated local CLI (without per-request API Key verification)'),
       toggle('adspower_managed_cli_owned_page', '允许手动启动单个已选环境并测试自有页面', 'Allow manual owned-page test in one selected profile'),
+      toggle('adspower_managed_cli_sessions', '启用手动环境启停和会话管理', 'Enable manual browser session management'),
+      number('adspower_active_limit', '同时运行环境上限', 'Concurrent open profile limit', 1, Number.MAX_SAFE_INTEGER),
       text('adspower_kernel_version', 'Chrome 内核版本（如 157，按环境要求填写）', 'Chrome kernel version (e.g. 157; match selected profile)', true),
       number('adspower_profile_limit', '计划管理数量上限', 'Planned management limit', 1, Number.MAX_SAFE_INTEGER),
       number('adspower_account_quota', '会员容量（留空表示未核实）', 'Account quota (blank = unverified)', 1, Number.MAX_SAFE_INTEGER, true),
