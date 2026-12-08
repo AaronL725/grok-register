@@ -112,6 +112,20 @@ test('dashboard reflects current health and complete proxy source diagnostics', 
   assert.ok(app.includes('setHealth(null)'))
 })
 
+test('overview sponsor uses the bundled image, referral link and natural aspect ratio', async () => {
+  const app = await read('../src/app/App.tsx')
+  const overview = app.slice(app.indexOf('function OverviewPage'), app.indexOf('function ProxyPage'))
+  assert.match(overview, /className="hero-panel"[\s\S]*className="sponsor-banner"[\s\S]*className="metric-grid"/)
+  assert.ok(overview.includes('href="https://www.adspower.net/share/ZD0o6F"'))
+  assert.ok(overview.includes('target="_blank" rel="sponsored noopener noreferrer"'))
+  assert.ok(overview.includes("new URL('../assets/adspower-banner.jpg', import.meta.url).href"))
+  assert.ok(overview.includes('width={2048} height={240}'))
+  const css = await read('../src/styles.css')
+  assert.match(css, /\.sponsor-banner img\s*\{[^}]*width:\s*100%;\s*height:\s*auto;/)
+  const image = await readFile(new URL('../src/assets/adspower-banner.jpg', import.meta.url))
+  assert.deepEqual([...image.subarray(0, 3)], [255, 216, 255])
+})
+
 test('layout includes responsive mobile breakpoints', async () => {
   const css = await read('../src/styles.css')
   assert.match(css, /max-width: 980px/)

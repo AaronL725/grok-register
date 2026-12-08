@@ -105,6 +105,9 @@ a { color: inherit; text-decoration: none; }
 .hero-state { position: relative; z-index: 1; display: grid; justify-items: end; gap: 9px; }
 .hero-state-label { color: #8fa5ad; font-size: 10px; }
 .hero-grid-mark { position: absolute; right: 7%; top: -100px; width: 360px; height: 360px; opacity: .22; border: 1px solid #59b7a9; border-radius: 50%; box-shadow: 0 0 0 35px rgba(89,183,169,.08), 0 0 0 70px rgba(89,183,169,.06), 0 0 0 105px rgba(89,183,169,.04); }
+.sponsor-banner { display: block; min-width: 0; width: 100%; overflow: hidden; border-radius: 12px; }
+.sponsor-banner img { display: block; width: 100%; height: auto; }
+.sponsor-banner:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 11px; }
 .metric-card { min-width: 0; padding: 15px 16px; border: 1px solid var(--line-soft); border-radius: 12px; background: #121d2a; }
 .metric-label { display: block; color: #8493a7; font-size: 10px; font-weight: 650; }

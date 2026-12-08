@@ -241,6 +241,9 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
       <div className="hero-state"><StatusBadge status={status} language={language} /><span className="hero-state-label">{status.maintenance || t(language, 'local')}</span></div>
       <div className="hero-grid-mark" aria-hidden="true" />
     </section>
+    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
+      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
+    </a>
     <section className="metric-grid">
       <Metric label={t(language, 'target')} value={status.target} />
       <Metric label={t(language, 'success')} value={status.success} tone="tone-good" />
