@@ -348,7 +348,8 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(result["access_model"], "managed_cli_local_process")
         self.assertIsNone(result["authenticated"])
         self.assertEqual([c[0] for c in commands],
-                         ["get-browser-active", "open-browser", "close-browser"])
+                         ["get-browser-active", "open-browser", "close-browser",
+                          "get-browser-active"])
         self.assertEqual(json.loads(commands[1][1][0])["headless"], "1")
         self.assertEqual(commands[1][1][0].find("example1") >= 0, True)
         tab.close.assert_called_once()
@@ -398,7 +399,8 @@ class ProcessTests(unittest.TestCase):
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime.smoke_owned_page_via_managed_cli("example1", config)
         self.assertEqual(exc.exception.status, "invalid_debug_address")
-        self.assertEqual(commands, ["get-browser-active", "open-browser", "close-browser"])
+        self.assertEqual(commands, ["get-browser-active", "open-browser",
+                                    "close-browser", "get-browser-active"])
 
     def test_managed_cli_fails_closed_if_cleanup_cannot_be_confirmed(self):
         config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
