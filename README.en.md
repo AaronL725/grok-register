@@ -305,6 +305,8 @@ See [Reauthentication and authorization recovery](docs/reauthentication.en.md).
 
 ## Configuration
 
+See [AdsPower CLI diagnostics preview](docs/adspower-cli.en.md) for the standalone read-only checks and outstanding acceptance criteria. This does not integrate with registration.
+
 The project performs structural validation at startup and checks fields required by currently enabled features only when a task actually starts. This allows you to open the GUI / WebUI first and configure the project incrementally.
 
 ### Basic configuration

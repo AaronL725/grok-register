@@ -301,6 +301,8 @@ SQLite 账号支持正常邮箱密码重新登录、SSO 更新、旧版 TXT 文�
 
 ## 配置说明
 
+AdsPower CLI 的独立只读诊断预览及尚未完成的验收项见 [AdsPower CLI 说明](docs/adspower-cli.md)。不接入注册流程。
+
 项目启动时做结构校验，真正开始任务时再检查当前启用功能所需字段，因此可以先打开 GUI / WebUI 再逐步配置。
 
 ### 基础配置

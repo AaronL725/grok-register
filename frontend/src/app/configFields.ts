@@ -11,6 +11,7 @@ export type ConfigField = {
   options?: string[]
   min?: number
   max?: number
+  nullable?: boolean
   wide?: boolean
 }
 
@@ -27,8 +28,8 @@ const text = (key: string, zh: string, en: string, wide = false, helpZh = '', he
   ({ key, kind: 'text', zh, en, wide, helpZh, helpEn })
 const secret = (key: string, zh: string, en: string, wide = false): ConfigField =>
   ({ key, kind: 'password', zh, en, wide })
-const number = (key: string, zh: string, en: string, min: number, max: number): ConfigField =>
-  ({ key, kind: 'number', zh, en, min, max })
+const number = (key: string, zh: string, en: string, min: number, max: number, nullable = false): ConfigField =>
+  ({ key, kind: 'number', zh, en, min, max, nullable })
 const toggle = (key: string, zh: string, en: string, helpZh = '', helpEn = ''): ConfigField =>
   ({ key, kind: 'checkbox', zh, en, helpZh, helpEn })
 const select = (key: string, zh: string, en: string, options: string[]): ConfigField =>
@@ -110,6 +111,18 @@ export const configGroups: ConfigGroup[] = [
       text('proxy_pool_state_file', '代理健康状态文件', 'Proxy health state file', true),
       toggle('proxy_pool_subscription_public_only', '订阅仅允许公网地址', 'Require public subscription endpoints'),
       toggle('proxy_pool_preflight_enabled', '启用注册路径预检', 'Enable registration path preflight'),
+    ],
+  },
+  {
+    id: 'adspower',
+    zh: 'AdsPower CLI（预览）',
+    en: 'AdsPower CLI (preview)',
+    descriptionZh: '独立运行时的本地只读诊断及计划管理容量；尚不支持环境操作或注册接入。',
+    descriptionEn: 'Local read-only diagnostics and planned management capacity; no profile operations or registration integration.',
+    fields: [
+      toggle('adspower_enabled', '启用 CLI 诊断', 'Enable CLI diagnostics'),
+      number('adspower_profile_limit', '计划管理数量上限', 'Planned management limit', 1, Number.MAX_SAFE_INTEGER),
+      number('adspower_account_quota', '会员容量（留空表示未核实）', 'Account quota (blank = unverified)', 1, Number.MAX_SAFE_INTEGER, true),
     ],
   },
   {

@@ -282,6 +282,17 @@ def get_config():
     return {"ok": True, "config": _load_config_if_idle()}
 
 
+@app.get("/api/adspower/diagnostics")
+def adspower_diagnostics(request: Request):
+    _require_local_origin(request)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        return {"status": "disabled", "cli_present": None, "credentials_present": None}
+    from adspower_diagnostics import inspect_local_prerequisites
+
+    return inspect_local_prerequisites()
+
+
 @app.put("/api/config")
 async def put_config(request: Request):
     _require_local_origin(request)

@@ -132,6 +132,7 @@ function invalidNumericFields(config: Config): ConfigField[] {
   return configGroups.flatMap(group => group.fields).filter(field => {
     if (field.kind !== 'number') return false
     const value = config[field.key]
+    if (field.nullable && value === null) return false
     return typeof value !== 'number' || !Number.isInteger(value)
       || (field.min != null && value < field.min)
       || (field.max != null && value > field.max)
@@ -181,7 +182,7 @@ function ConfigControl({ field, value, language, disabled, onChange }: {
       autoComplete={field.kind === 'password' ? 'new-password' : 'off'} spellCheck={false}
       onChange={event => {
         const raw = event.target.value
-        onChange(field.kind === 'number' ? (raw === '' ? '' : Number(raw)) : raw)
+        onChange(field.kind === 'number' ? (field.nullable && raw === '' ? null : (raw === '' ? '' : Number(raw))) : raw)
       }}
     />}
     {help && <small>{help}</small>}
@@ -215,7 +216,59 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
       <div className="config-grid">
         {group.fields.map(field => <ConfigControl key={field.key} field={field} value={config[field.key]} language={language} disabled={disabled} onChange={value => onChange(field.key, value)} />)}
       </div>
+      {group.id === 'adspower' && <AdsPowerDiagnostics
+        key={String(config.adspower_enabled) + ':' + String(config.adspower_profile_limit) + ':' + String(config.adspower_account_quota) + ':' + String(dirty.size > 0)}
+        language={language} enabled={config.adspower_enabled === true}
+        disabled={disabled || dirty.size > 0} />}
     </section>)}
+  </div>
+}
+
+type AdsPowerDiagnostic = {
+  status: 'disabled' | 'missing_dependency' | 'missing_credentials' | 'unverified'
+  cli_present: boolean | null
+  credentials_present: boolean | null
+  checked_at?: string
+}
+
+function AdsPowerDiagnostics({ language, enabled, disabled }: {
+  language: Language; enabled: boolean; disabled: boolean
+}) {
+  const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const zh = language === 'zh'
+  const labels = {
+    disabled: zh ? '未启用' : 'Disabled',
+    missing_dependency: zh ? '缺少 CLI' : 'CLI not found',
+    missing_credentials: zh ? '缺少凭证' : 'Credentials missing',
+    unverified: zh ? '本地前提满足；运行时连接未验证' : 'Local prerequisites present; runtime connection unverified',
+  }
+  const refresh = async () => {
+    setChecking(true)
+    setResult(null)
+    setFailed(false)
+    try {
+      setResult(await api<AdsPowerDiagnostic>('/api/adspower/diagnostics'))
+    } catch {
+      setFailed(true)
+    } finally {
+      setChecking(false)
+    }
+  }
+  const presence = (value: boolean | null) => value === null
+    ? (zh ? '未检查' : 'Not checked')
+    : value ? (zh ? '存在' : 'Present') : (zh ? '缺失' : 'Missing')
+  return <div>
+    <p className="muted">{!enabled ? labels.disabled : failed
+      ? (zh ? '诊断请求失败' : 'Diagnostic request failed')
+      : result ? labels[result.status] : (zh ? '尚未检查；请先保存配置' : 'Not checked; save configuration first')}</p>
+    {enabled && result && <p className="muted">CLI: {presence(result.cli_present)} · ADS_API_KEY: {presence(result.credentials_present)} · {result.checked_at}</p>}
+    <div className="toolbar-actions">
+      <button className="button button-quiet" type="button" disabled={!enabled || disabled || checking}
+        onClick={() => void refresh()}>{checking ? (zh ? '检查中' : 'Checking') : (zh ? '刷新本地诊断' : 'Refresh local diagnostics')}</button>
+      <a href="https://help.adspower.com/docs/api" target="_blank" rel="noreferrer">{zh ? '官方帮助' : 'Official help'}</a>
+    </div>
   </div>
 }
 
