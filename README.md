@@ -79,9 +79,9 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
       </sub></p>
     </td>
     <td width="50%" valign="top">
-      <p><sub>AdsPower指纹浏览器，全球1000万+出海用户优选的多账号安全管理工具。</sub></p>
-      <p><sub>为每个账号创建独立浏览器环境，一台电脑就能安全管理上千个账号，有效降低封号风险，适用于一切账号多开和 IP 隔离业务。</sub></p>
-      <p><sub>通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<br>
+      <p><sub>AdsPower指纹浏览器，全球1000万+出海用户优选的多账号安全管理工具。<br>
+        为每个账号创建独立浏览器环境，一台电脑就能安全管理上千个账号，有效降低封号风险，适用于一切账号多开和 IP 隔离业务。<br>
+        通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<br>
         <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>https://&#8203;www.&#8203;adspower.&#8203;net/&#8203;share/&#8203;ZD0o6F</code></strong></a>
       </sub></p>
     </td>

@@ -79,9 +79,9 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
       </sub></p>
     </td>
     <td width="50%" valign="top">
-      <p><sub>AdsPower Antidetect Browser is a secure multi-account management tool trusted by over 10 million users worldwide.</sub></p>
-      <p><sub>Create an independent browser environment for each account and securely manage thousands of accounts on one computer, helping reduce account suspension risks. Suitable for all multi-account and IP isolation scenarios.</sub></p>
-      <p><sub>Register for AdsPower using the link below to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):<br>
+      <p><sub>AdsPower Antidetect Browser is a secure multi-account management tool trusted by over 10 million users worldwide.<br>
+        Create an independent browser environment for each account and securely manage thousands of accounts on one computer, helping reduce account suspension risks. Suitable for all multi-account and IP isolation scenarios.<br>
+        Register for AdsPower using the link below to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):<br>
         <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>https://&#8203;www.&#8203;adspower.&#8203;net/&#8203;share/&#8203;ZD0o6F</code></strong></a>
       </sub></p>
     </td>
