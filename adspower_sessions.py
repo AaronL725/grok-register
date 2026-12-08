@@ -5,7 +5,6 @@ which profiles this service actually opened; it will never close an unrelated
 profile. It does not navigate websites, alter fingerprints, or run registrations.
 """
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -33,6 +32,7 @@ def _paths():
 @contextmanager
 def _session_guard():
     """Serialize with CLI operations and across WebUI workers on this host."""
+    import fcntl
     with runtime._lifecycle_lock:
         runtime._verified_managed_cli()
         pid = runtime._owned_vendor_pid()
