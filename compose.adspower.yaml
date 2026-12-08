@@ -1,0 +1,29 @@
+# Optional research-only AdsPower CLI sidecar.
+# The management API shares loopback with the app; port 50325 is not published.
+services:
+  app:
+    environment:
+      ADS_API_KEY: ${ADS_API_KEY:?Set ADS_API_KEY in the deployment environment}
+      ADS_LOCAL_API_PORT: "50325"
+
+  adspower-cli:
+    profiles: ["adspower"]
+    image: adspower/adspower-cli:latest
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    network_mode: "service:app"
+    depends_on:
+      - app
+    stdin_open: false
+    tty: false
+    command: ["/bin/sh", "-c", "ads start && exec sleep infinity"]
+    environment:
+      ADS_API_KEY: ${ADS_API_KEY:?Set ADS_API_KEY in the deployment environment}
+    volumes:
+      - adspower-cli-data:/root/.adspowerCli
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  adspower-cli-data:
