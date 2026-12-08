@@ -56,14 +56,19 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
 
 <table width="100%">
   <tr>
-    <td width="100%" align="center" valign="middle">
+    <td width="50%" align="center" valign="middle">
       <a href="https://www.ipwo.net/?ref=githubgrokregister">
         <img alt="IPWO住宅代理" src="./assets/ipwo-banner.png" width="100%" />
       </a>
     </td>
+    <td width="50%" align="center" valign="middle">
+      <a href="https://www.adspower.net/share/ZD0o6F">
+        <img alt="AdsPower指纹浏览器" src="./assets/adspower-banner.png" width="100%" />
+      </a>
+    </td>
   </tr>
   <tr>
-    <td width="100%" valign="top">
+    <td width="50%" valign="top">
       <p><sub>需要稳定的住宅IP？试试<a href="https://www.ipwo.net/?ref=githubgrokregister">IPWO</a>住宅代理。</sub></p>
       <p><sub>
         覆盖 195+ 国家和地区<br>
@@ -73,9 +78,16 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
         适用于自动化注册、账号管理、数据采集及跨境业务场景，可与浏览器自动化工具和代理池灵活搭配。免费试用，折扣码：<strong><code>0205</code></strong> 即可减免 10%。
       </sub></p>
     </td>
+    <td width="50%" valign="top">
+      <p><sub>AdsPower指纹浏览器，全球1000万+出海用户优选的多账号安全管理工具。</sub></p>
+      <p><sub>为每个账号创建独立浏览器环境，一台电脑就能安全管理上千个账号，有效降低封号风险，适用于一切账号多开和 IP 隔离业务。</sub></p>
+      <p><sub>通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<br>
+        <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>https://&#8203;www.&#8203;adspower.&#8203;net/&#8203;share/&#8203;ZD0o6F</code></strong></a>
+      </sub></p>
+    </td>
   </tr>
   <tr>
-    <td><sub>广告合作请联系我：<strong><code>2309501984</code></strong></sub></td>
+    <td colspan="2"><sub>广告合作请联系我：<strong><code>2309501984</code></strong></sub></td>
   </tr>
 </table>
 
