@@ -178,9 +178,10 @@ def start_confirmed():
 
 def stop_confirmed():
     with _lifecycle_lock:
-        from adspower_sessions import assert_no_managed_profiles
-        assert_no_managed_profiles()
         before = status()
+        if before["status"] == "running":
+            from adspower_sessions import assert_no_managed_profiles
+            assert_no_managed_profiles()
         if before["status"] != "running":
             if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
                 raise ProcessError("runtime_not_running")
