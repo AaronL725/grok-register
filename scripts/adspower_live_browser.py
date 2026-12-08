@@ -46,7 +46,9 @@ def _find(text, predicate):
 def _cli(command, params=None, timeout=45):
     args = ["ads", command]
     if params is not None:
-        args.append(json.dumps(params, separators=(",", ":")))
+        # Official CLI profile shorthand is a bare ID; API body commands use JSON.
+        args.append(params if isinstance(params, str) else
+                    json.dumps(params, separators=(",", ":")))
     try:
         result = subprocess.run(
             args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -119,15 +121,10 @@ def _download_kernel(version, invoke=_cli):
     output = invoke("download-kernel", {
         "kernel_type": "Chrome", "kernel_version": version
     }, timeout=900)
-    try:
-        result = _find(
-            output,
-            lambda item: item.get("status") in
-            ("completed", "failed", "downloading", "installing", "pending"),
-        )
-    except BrowserSmokeError:
-        raise BrowserSmokeError("kernel_installation_unverified") from None
-    if result.get("status") != "completed":
+    results = [item for item in _objects(output)
+               if item.get("status") in
+               ("completed", "failed", "downloading", "installing", "pending")]
+    if not results or results[-1].get("status") != "completed":
         raise BrowserSmokeError("kernel_installation_unverified")
 
 
