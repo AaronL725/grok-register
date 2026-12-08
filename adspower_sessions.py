@@ -30,24 +30,36 @@ def _paths():
 
 
 @contextmanager
-def _session_guard():
-    """Serialize with CLI operations and across WebUI workers on this host."""
+def _file_guard():
+    """Serialize profile mutations and vendor shutdown across processes."""
     import fcntl
+    home = runtime.runtime_home()
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if home.is_symlink() or home.stat().st_mode & 0o077:
+        raise SessionError("managed_session_state_unverified")
+    _, lock_path = _paths()
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "r+") as lock:
+            if lock_path.stat().st_uid != os.getuid() or lock_path.stat().st_mode & 0o077:
+                raise SessionError("managed_session_state_unverified")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+    except OSError as exc:
+        raise SessionError("managed_session_state_unverified") from exc
+
+
+@contextmanager
+def _session_guard():
+    """Require ownership of this CLI and serialize its browser actions."""
     with runtime._lifecycle_lock:
         runtime._verified_managed_cli()
         pid = runtime._owned_vendor_pid()
         if pid is None:
             raise SessionError("runtime_ownership_unverified")
-        state_path, lock_path = _paths()
-        try:
-            fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "r+") as lock:
-                if lock_path.stat().st_uid != os.getuid() or lock_path.stat().st_mode & 0o077:
-                    raise SessionError("managed_session_state_unverified")
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                yield state_path, pid
-        except OSError as exc:
-            raise SessionError("managed_session_state_unverified") from exc
+        with _file_guard():
+            state_path, _ = _paths()
+            yield state_path, pid
 
 
 def _read(path, pid):
@@ -197,8 +209,19 @@ def stop_managed_profile(profile_id, config):
                 "authenticated": None}
 
 
+@contextmanager
+def prevent_cli_stop_with_open_profiles():
+    """Hold the same cross-process lease lock until CLI shutdown finishes."""
+    if os.name != "posix" or not Path("/proc").is_dir():
+        yield
+        return
+    with _file_guard():
+        assert_no_managed_profiles()
+        yield
+
+
 def assert_no_managed_profiles():
-    """Used while the caller holds the runtime lifecycle lock."""
+    """Used inside the session file lock, before stopping the CLI."""
     path, _ = _paths()
     if not path.exists() and not path.is_symlink():
         return
