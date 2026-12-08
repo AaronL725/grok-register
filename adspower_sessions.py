@@ -220,12 +220,19 @@ def stop_managed_profile(profile_id, config):
 
 
 @contextmanager
-def prevent_cli_stop_with_open_profiles():
-    """Hold the same cross-process lease lock until CLI shutdown finishes."""
+def coordinate_cli_lifecycle():
+    """Serialize official CLI start and stop with managed profile leases."""
     if os.name != "posix" or not Path("/proc").is_dir():
         yield
         return
     with _file_guard():
+        yield
+
+
+@contextmanager
+def prevent_cli_stop_with_open_profiles():
+    """Hold the same cross-process lease lock until CLI shutdown finishes."""
+    with coordinate_cli_lifecycle():
         assert_no_managed_profiles()
         yield
 
