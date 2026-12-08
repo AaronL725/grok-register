@@ -5,8 +5,13 @@ on:
     branches: [main]
     paths:
       - 'adspower_diagnostics.py'
+      - 'adspower_installer.py'
+      - 'web/server.py'
+      - 'frontend/src/app/App.tsx'
       - 'app_config.py'
       - 'tests/test_adspower_diagnostics.py'
+      - 'tests/test_adspower_installer.py'
+      - 'tests/test_adspower_web.py'
       - '.github/workflows/adspower-diagnostics.yml'
   workflow_dispatch:
 
@@ -34,6 +39,7 @@ jobs:
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_key \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_present_does_not_mean_connected_and_never_returns_secret \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_real_path_lookup_does_not_execute_file
+          python -m unittest -q tests.test_adspower_installer
 
   package-install:
     name: Linux AMD64 npm package installation (isolated)
@@ -74,3 +80,37 @@ jobs:
           assert.equal(fs.realpathSync(path.join(prefix, 'node_modules', '.bin', 'adspower-browser')), fs.realpathSync(entry));
           console.log('Package files and CLI entry verified: ' + pkg.version);
           NODE
+
+  installer-e2e:
+    name: Linux AMD64 confirmed installer integration (ephemeral)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install using the application installer in an isolated temp directory
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          import adspower_installer as installer
+
+          with tempfile.TemporaryDirectory() as directory:
+              with patch.object(installer, "install_root", return_value=Path(directory)):
+                  version = installer.preview_latest()["version"]
+                  result = installer.install_confirmed(version)
+                  assert result == {"version": version, "installed": True}
+                  assert installer.installed_version() == version
+                  assert installer.managed_binary().is_file()
+                  print("Real installer package installation verified: " + version)
+          PY
