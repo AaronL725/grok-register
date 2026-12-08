@@ -1,7 +1,7 @@
-"""Explicit CLI lifecycle controls in a dedicated private runtime home.
+"""Private, explicit AdsPower CLI lifecycle, Chrome kernel and browser controls.
 
-Only the official CLI can manage the vendor child process. This module does
-not operate browser profiles, install kernels, or integrate registration.
+Vendor CLI owns browser launches; this module checks local process ownership
+and loopback CDP endpoints. No registration workflows are integrated.
 """
 from contextlib import contextmanager
 import hashlib
