@@ -248,6 +248,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [cliStatus, setCliStatus] = useState<string | null>(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
+  const [catalogAccess, setCatalogAccess] = useState<string | null>(null)
   const [smokeBusy, setSmokeBusy] = useState(false)
   const [smokeMessage, setSmokeMessage] = useState('')
   const zh = language === 'zh'
@@ -264,6 +265,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       cli_timeout: ['CLI 命令超时', 'CLI command timed out'],
       cli_launch_failed: ['无法启动 CLI，请检查安装和运行时权限', 'Could not launch CLI; check installation and permissions'],
       cli_auth_or_login_rejected: ['CLI 认证被供应商拒绝：可能是登录状态或 API Key 问题，尚不能断定 Key 无效', 'Vendor rejected CLI authentication: login status or API key may be responsible'],
+      runtime_ownership_unverified: ['无法证明本机 CLI 属于项目专用运行时，已拒绝访问', 'Cannot verify that this local CLI belongs to the managed runtime; access denied'],
+      runtime_credential_mismatch: ['本机 CLI 保存的启动凭证与当前服务配置不一致', 'Managed CLI startup credential does not match this service configuration'],
       authentication_not_enforced: ['独立 CLI 的 Local API 未强制校验凭证，已阻止读取环境和页面测试。官方设置是否对独立 CLI 生效尚待供应商确认。', 'Standalone CLI Local API does not enforce authentication; profile access and owned-page tests remain blocked. Vendor confirmation is required for secure standalone configuration.'],
       authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
@@ -341,10 +344,12 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       setCliStatus(cli.status)
       const state = await api<{status: string}>('/api/adspower/runtime-status')
       setRuntime(state.status)
-      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>}>('/api/adspower/profiles')
+      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>; access_model?: string}>('/api/adspower/profiles')
       setProfiles(listing.profiles)
+      setCatalogAccess(listing.access_model ?? null)
     } catch (error) {
       setProfiles([])
+      setCatalogAccess(null)
       setInstallationError(readableError(error))
     }
   }
@@ -404,6 +409,9 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
         disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
         onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
     </div>}
+    {enabled && catalogAccess === 'managed_cli_local_process' && <p className="muted">{zh
+      ? '目录来自本机专用 CLI 进程；这是本机隔离访问，不代表供应商 Local API 已启用逐请求 Key 校验。自有页面测试仍需要供应商认证检查。'
+      : 'Catalog provided by the isolated local CLI process, not vendor per-request API Key verification. Owned-page tests still require vendor authentication checks.'}</p>}
     {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
       <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
       <button type="button" className="button button-quiet"
