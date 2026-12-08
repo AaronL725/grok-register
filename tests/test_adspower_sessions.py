@@ -105,8 +105,9 @@ class ManagedSessionsTests(unittest.TestCase):
 
     def test_prevent_cli_stop_until_managed_profile_closes(self):
         sessions.start_managed_profile("p1", self.config)
-        with self.assertRaises(sessions.SessionError) as failure:
-            runtime.stop_confirmed()
+        with patch.object(runtime, "status", return_value={"status": "running"}):
+            with self.assertRaises(sessions.SessionError) as failure:
+                runtime.stop_confirmed()
         self.assertEqual(failure.exception.status, "managed_profiles_still_open")
         self.assertEqual(self.active, {"p1"})
         sessions.stop_managed_profile("p1", self.config)
