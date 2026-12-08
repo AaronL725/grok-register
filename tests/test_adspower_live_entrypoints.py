@@ -43,6 +43,11 @@ class LiveEntrypointTests(unittest.TestCase):
         self.assertIn("python -m scripts.adspower_container_live", workflow)
         self.assertNotIn("python scripts/adspower_managed_sessions_ci.py", workflow)
         self.assertNotIn("python scripts/adspower_container_live.py", workflow)
+        # Both jobs use the same existing profile secret: ensure they cannot
+        # run concurrently. A failed HTTP negative-control must not skip the
+        # second, separately opted-in container job.
+        self.assertIn("needs: live-readonly", workflow)
+        self.assertIn("!cancelled() && inputs.authorized && inputs.run_container_smoke", workflow)
 
 
 if __name__ == "__main__":
