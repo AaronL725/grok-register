@@ -1,4 +1,5 @@
 import os
+from contextlib import contextmanager, nullcontext
 import json
 import sys
 from types import SimpleNamespace
@@ -294,7 +295,7 @@ class ProcessTests(unittest.TestCase):
                'Result:\\n{"list":[{"profile_id":"p1","name":"Owned",'
                '"group_name":"A","password":"DO-NOT-EXPOSE","cookie":"private"},'
                '{"profile_id":"../bad","name":"ignored"}],"total":2}\\n')
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", return_value=raw
         ) as cli:
             result = runtime.profiles_via_managed_cli()
@@ -308,7 +309,7 @@ class ProcessTests(unittest.TestCase):
                                     args=('{"page":1,"limit":50}',))
 
     def test_managed_cli_readonly_requires_verified_owner(self):
-        with patch.object(runtime, "_verified_managed_cli",
+        with patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(runtime, "_verified_managed_cli",
                           side_effect=runtime.ProcessError("runtime_ownership_unverified")), patch.object(
             runtime, "_cli"
         ) as cli:
@@ -319,12 +320,50 @@ class ProcessTests(unittest.TestCase):
 
     def test_managed_cli_readonly_refuses_unclear_response(self):
         for output in ("garbage", 'Executing command: get-browser-list, params: {"page":1}', '{"message":"error"}'):
-            with self.subTest(output=output), patch.object(
+            with self.subTest(output=output), patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(
                 runtime, "_verified_managed_cli", return_value=50325
             ), patch.object(runtime, "_cli", return_value=output):
                 with self.assertRaises(runtime.ProcessError) as exc:
                     runtime.profiles_via_managed_cli()
                 self.assertEqual(exc.exception.status, "invalid_response")
+
+    def test_readonly_catalog_and_kernel_require_crossworker_guard(self):
+        calls = []
+        guard_active = [False]
+
+        @contextmanager
+        def guard():
+            calls.append("lock_acquired")
+            guard_active[0] = True
+            try:
+                yield
+            finally:
+                guard_active[0] = False
+                calls.append("lock_released")
+
+        def verified():
+            self.assertTrue(guard_active[0])
+            calls.append("verified")
+            return 50325
+
+        def fake_cli(command, timeout=15, args=()):
+            self.assertTrue(guard_active[0])
+            calls.append(command)
+            if command == "get-browser-list":
+                return '{"list":[],"total":0}'
+            if command == "download-kernel":
+                return '{"status":"completed"}'
+            raise AssertionError(command)
+
+        with patch("adspower_sessions.coordinate_cli_lifecycle", side_effect=guard), patch.object(
+            runtime, "_verified_managed_cli", side_effect=verified
+        ), patch.object(runtime, "_cli", side_effect=fake_cli):
+            runtime.profiles_via_managed_cli()
+            runtime.install_chrome_kernel_confirmed("157")
+        self.assertEqual(calls, [
+            "lock_acquired", "verified", "get-browser-list", "lock_released",
+            "lock_acquired", "verified", "download-kernel", "lock_released",
+        ])
 
     def test_managed_cli_owner_and_key_are_bound_to_private_home(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -458,7 +497,7 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(exc.exception.status, "browser_cleanup_failed")
 
     def test_chrome_kernel_install_requires_complete_and_valid_version(self):
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", return_value='{"status":"completed"}'
         ) as cli:
             result = runtime.install_chrome_kernel_confirmed("157")
@@ -467,13 +506,13 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(cli.call_args.args[0], "download-kernel")
         self.assertEqual(json.loads(cli.call_args.kwargs["args"][0]),
                          {"kernel_type": "Chrome", "kernel_version": "157"})
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", return_value='{"status":"installing"}'
         ):
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime.install_chrome_kernel_confirmed("157")
         self.assertEqual(exc.exception.status, "kernel_installation_unverified")
-        with patch.object(runtime, "_verified_managed_cli") as verified:
+        with patch("adspower_sessions.coordinate_cli_lifecycle", return_value=nullcontext()), patch.object(runtime, "_verified_managed_cli") as verified:
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime.install_chrome_kernel_confirmed("bad")
         self.assertEqual(exc.exception.status, "invalid_kernel_version")
