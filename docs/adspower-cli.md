@@ -108,3 +108,19 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 使用：在 WebUI 开启 `adspower_enabled` 并保存，按原有按钮安装、启动项目托管的 CLI，然后开启 `adspower_managed_cli_readonly`，保存并点击「检查运行时与既有环境」。出现 `managed_cli_local_process` 只代表验证了本地进程归属，不代表云端授权或逐请求认证。
 
 手动 GitHub Actions 验收现在还会单独运行官方 `ads get-browser-list` 命令，仅检查输出是否包含结构正确的环境目录数据，然后再执行原有严格 HTTP 凭证对照。原始目录结果只保存在临时 Runner，测试结束时清理，不上传、不显示。官方 CLI 只读目录成功与 HTTP 逐请求认证成功是不同的判断；前者不能覆盖后者的失败结果。
+
+
+## 实际浏览器与 CDP 自有页面验收（2026-12-09）
+
+最新手动 [Actions #48111018418](https://github.com/AaronL725/grok-register/actions/runs/48111018418) 证明官方 CLI 2.1.7 在 Ubuntu 上能够启动并执行 `ads get-browser-list`。但随后的 HTTP 请求对随机错误 Key 仍然接受，严格的逐请求安全检查因此失败；此前工作流根本没有尝试启动浏览器内核或连接 CDP，不能把它作为真实浏览器验收。
+
+本项目现在提供**明确启用、单环境、只访问自建页面**的浏览器验收：
+
+1. 在独占、受信任的 Linux 主机 WebUI 中开启 `adspower_enabled`、`adspower_managed_cli_readonly`、`adspower_managed_cli_owned_page`；在 `adspower_profile_ids` 中保存要手动操作的已有环境 ID。后两项分别负责既有环境目录查询和自有页面浏览器测试，默认均关闭。
+2. 如果缺少 Chrome 内核，在 `adspower_kernel_version` 填写与该环境匹配的**具体 Chrome 主版本号**（例如 157），保存设置后，启动项目自己的 CLI，再点击「确认安装 Chrome 内核」。这仅使用官方 `ads download-kernel`，限时执行，并要求最终返回 `completed`，仅下载进度 100% 不算安装完成。不创建新环境、不修改环境指纹。
+3. 点击「检查运行时与既有环境」，在已选择的环境上点击「测试自有页面」。项目检查专用 Linux 运行时与本机 PID、账号启动凭证一致，确认环境尚未打开，再调用官方 `ads open-browser` 启动**一个**环境，获取仅限回环地址的 CDP WebSocket，用 DrissionPage 打开 `data:` 自建页面并核对内容，最后调用官方 `ads close-browser`。启动和关闭是现实浏览器操作，可能影响所选环境的本机会话状态；请使用专门的测试环境。
+4. 也可在同一项目用户下执行 `python -m scripts.adspower_study kernel-install 157 --confirm` 和 `python -m scripts.adspower_study smoke <已保存的环境ID> --confirm`。只有已启用相应设置并具有本机可信运行时时才执行。
+
+手动 GitHub Actions 也新增 `run_owned_browser_smoke`（默认 false）、`download_kernel` 和 `kernel_version` 输入。要让 Actions 实际操作**一个已有的个人测试环境**，先通过 GitHub Settings → Environments → `adspower-acceptance` → Environment secrets，私下设置 `ADS_ACCEPTANCE_PROFILE_ID`（与 `ADS_API_KEY` 同级）；然后在默认分支 Actions 中勾选 `authorized` 和 `run_owned_browser_smoke`，必要时勾选内核安装并填写版本。工作流通过官方 CLI 启动该环境、用 Playwright 连接本机 CDP 验证 `data:` 页面，并主动关闭；不上传环境列表、CDP 地址、Key 或网页内容。内核安装及首次启动在临时 GitHub Runner 上可能较慢，且每次新运行的内核缓存不一定保留。
+
+**验收区分**：`Owned browser/CDP smoke: PASS` 才能证明此次 Linux Runner 的指定环境实际启动并连接页面。HTTP Local API 逐请求鉴权仍由原有独立安全检查判断；其失败可能使整项工作流显示红色，不能抹掉已打印的浏览器验收结果，也不能据此宣称供应商 API 已修复。此功能仅适用于自有测试页，不会将 AdsPower 接入第三方平台注册、规避网站风控或环境轮换。新的代码通过 CI 只能证明代码行为，**不代表真实内核和 CDP 已经被实际验证**。
