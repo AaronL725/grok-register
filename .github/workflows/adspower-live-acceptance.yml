@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       authorized:
-        description: "I authorize a read-only test on this AdsPower account"
+        description: "I authorize the selected catalog and optional one-profile browser tests on this AdsPower account"
         required: true
         type: boolean
         default: false
