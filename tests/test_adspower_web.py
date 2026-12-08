@@ -287,5 +287,73 @@ class AdsPowerWebTests(unittest.TestCase):
 
 
 
+    def test_managed_session_endpoints_are_explicit_and_local_only(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_sessions=True,
+                   adspower_profile_ids="p1", adspower_active_limit=1)
+        result = {"profiles": ["p1"], "selected": ["p1"], "capacity": 1,
+                  "count": 1, "authenticated": None}
+        with patch.object(server, "_load_config_if_idle", return_value=cfg), patch.object(
+            server, "_require_local_installer"
+        ), patch("adspower_sessions.list_managed_sessions", return_value=result) as listing:
+            response = self.client.get("/api/adspower/sessions")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["profiles"], ["p1"])
+        self.assertIsNone(response.json()["authenticated"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        listing.assert_called_once_with(cfg)
+
+        opened = {"profile_id": "p1", "status": "running"}
+        closed = {"profile_id": "p1", "status": "stopped"}
+        with patch.object(server, "_load_config_if_idle", return_value=cfg), patch.object(
+            server, "_require_local_installer"
+        ), patch("adspower_sessions.start_managed_profile", return_value=opened) as start, patch(
+            "adspower_sessions.stop_managed_profile", return_value=closed
+        ) as stop:
+            response = self.client.post("/api/adspower/sessions", json={
+                "confirm": True, "action": "start", "profile_id": "p1"
+            })
+            response2 = self.client.post("/api/adspower/sessions", json={
+                "confirm": True, "action": "stop", "profile_id": "p1"
+            })
+        self.assertEqual(response.json()["status"], "running")
+        self.assertEqual(response2.json()["status"], "stopped")
+        start.assert_called_once_with("p1", cfg)
+        stop.assert_called_once_with("p1", cfg)
+
+    def test_managed_session_action_requires_confirmation(self):
+        with patch.object(server, "_require_local_installer"), patch(
+            "adspower_sessions.start_managed_profile"
+        ) as start:
+            for body in ({"action": "start", "profile_id": "p1"},
+                         {"confirm": False, "action": "start", "profile_id": "p1"},
+                         {"confirm": True, "action": "delete", "profile_id": "p1"},
+                         {"confirm": True, "action": "start", "profile_id": 1}):
+                with self.subTest(body=body):
+                    self.assertEqual(self.client.post("/api/adspower/sessions",
+                                      json=body).status_code, 400)
+        start.assert_not_called()
+
+    def test_managed_session_rejects_external_clients(self):
+        response = self.client.post("/api/adspower/sessions", json={
+            "confirm": True, "action": "start", "profile_id": "p1"
+        })
+        self.assertEqual(response.status_code, 403)
+
+    def test_managed_session_vendor_failure_is_sanitized(self):
+        from adspower_sessions import SessionError
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_sessions=True)
+        with patch.object(server, "_load_config_if_idle", return_value=cfg), patch.object(
+            server, "_require_local_installer"
+        ), patch("adspower_sessions.start_managed_profile",
+                 side_effect=SessionError("managed_profile_capacity_reached")):
+            response = self.client.post("/api/adspower/sessions", json={
+                "confirm": True, "action": "start", "profile_id": "p1"
+            })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "managed_profile_capacity_reached")
+
+
 if __name__ == "__main__":
     unittest.main()
