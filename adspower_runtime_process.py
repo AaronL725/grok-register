@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import threading
 import time
@@ -32,7 +33,7 @@ def runtime_home():
     return Path.home() / ".local" / "share" / "grok-register" / "adspower-runtime"
 
 
-def _cli(command, timeout=15):
+def _cli(command, timeout=15, args=()):
     binary = managed_binary()
     if not binary.is_file():
         raise ProcessError("cli_not_installed")
@@ -53,7 +54,7 @@ def _cli(command, timeout=15):
     env["XDG_DATA_HOME"] = str(home)
     try:
         result = subprocess.run(
-            [str(binary), command], cwd=home, env=env,
+            [str(binary), command, *args], cwd=home, env=env,
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
             timeout=timeout, check=False,
         )
@@ -187,3 +188,94 @@ def stop_confirmed():
         if after["status"] != "stopped" or _owned_vendor_pid() is not None:
             raise ProcessError("runtime_stop_unverified")
         return after
+
+def _verified_managed_cli():
+    """Require this service user's isolated official CLI runtime, not any port.
+
+    This is *local process attestation*, NOT per-request API Key enforcement.
+    No external desktop process, sidecar or unknown process is trusted here.
+    """
+    if os.name != "posix" or not Path("/proc").is_dir():
+        raise ProcessError("runtime_ownership_unverified")
+    home = runtime_home()
+    try:
+        if (home.is_symlink() or not home.is_dir()
+                or home.stat().st_mode & 0o077):
+            raise ProcessError("runtime_ownership_unverified")
+    except OSError as exc:
+        raise ProcessError("runtime_ownership_unverified") from exc
+    current = status()
+    if current.get("status") != "running":
+        raise ProcessError("runtime_not_running")
+    pid = _owned_vendor_pid()
+    if pid is None:
+        raise ProcessError("runtime_ownership_unverified")
+    try:
+        if (Path("/proc") / str(pid)).stat().st_uid != os.getuid():
+            raise ProcessError("runtime_ownership_unverified")
+        state_path = home / ".adspowerCli" / _VENDOR_STATE_NAME
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        credential = os.environ.get("ADS_API_KEY", "")
+        if (not isinstance(state, dict)
+                or not isinstance(state.get("apiKey"), str)
+                or not credential.strip()
+                or not secrets.compare_digest(state["apiKey"], credential)):
+            raise ProcessError("runtime_credential_mismatch")
+    except (OSError, ValueError, TypeError) as exc:
+        raise ProcessError("runtime_ownership_unverified") from exc
+    return current["port"]
+
+
+def _extract_catalog_from_cli(output):
+    """Parse official CLI's data-only JSON result, never its diagnostic lines."""
+    if len(output) > 2 * 1024 * 1024:
+        raise ProcessError("invalid_response")
+    decoder = json.JSONDecoder()
+    catalog = None
+    for index, char in enumerate(output):
+        if char != "{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(output[index:])
+        except ValueError:
+            continue
+        if isinstance(value, dict) and isinstance(value.get("list"), list):
+            catalog = value
+    if catalog is None:
+        raise ProcessError("invalid_response")
+    return catalog
+
+
+def profiles_via_managed_cli(page=1):
+    """List metadata through the vendor's supported CLI, never a raw unguarded API.
+
+    Only a verified, same-user runtime in the dedicated 0700 HOME can be used.
+    The returned metadata is sanitized; the raw CLI output is discarded.
+    """
+    if type(page) is not int or not 1 <= page <= 1000:
+        raise ProcessError("invalid_page")
+    with _lifecycle_lock:
+        _verified_managed_cli()
+        output = _cli(
+            "get-browser-list", timeout=30,
+            args=(json.dumps({"page": page, "limit": 50}, separators=(",", ":")),),
+        )
+    data = _extract_catalog_from_cli(output)
+    profiles = []
+    for item in data["list"]:
+        if not isinstance(item, dict):
+            continue
+        profile_id = item.get("profile_id")
+        if not isinstance(profile_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile_id):
+            continue
+        profiles.append({
+            "profile_id": profile_id,
+            "name": str(item.get("name") or "")[:100],
+            "group_name": str(item.get("group_name") or "")[:80],
+        })
+    return {
+        "profiles": profiles, "page": page, "count": len(profiles),
+        "total": data.get("total") if type(data.get("total")) is int else None,
+        "access_model": "managed_cli_local_process",
+        "authenticated": None,
+    }

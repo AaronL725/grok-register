@@ -96,3 +96,15 @@ PR #136 的实机报告验证了失败启动清理、不可达时的认证未知
 [Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) 在 GitHub-hosted Ubuntu 24.04 / Node.js 22 上成功安装并启动官方 `adspower-browser@2.1.7`。但只读环境目录接口在不发送 Authorization 请求头时仍返回成功，因此检查在第一项负向对照处以 `authentication_not_enforced` 拒绝继续；未执行随机错误 Key 和正确 Key 的后续对照，也未验证浏览器内核或完整浏览器连接。不能据此声称云端认证通过、Key 无效或整个 AdsPower 扩展已经验收成功。
 
 AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)确认安全校验是独立开关，位于「自动化 → API → 安全校验」。其[2025-09-26 更新日志](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26)说明旧账号曾默认关闭、新账号默认开启。与此同时，[官方独立 CLI 源码](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts)和公开命令文档没有列出开启独立 Runtime 安全校验的正式选项；独立 CLI 不共享桌面 App 的本地运行目录。**不能假设切换桌面端设置即可修复独立 CLI，也不能为通过检查而关闭项目的安全验证。** 已在 [Issue #138](https://github.com/AaronL725/grok-register/issues/138) 汇总证据和提交供应商所需回答的问题。取得官方支持的独立 Runtime 安全配置后，才重新执行手动只读验收。
+
+## 独立 CLI 既有环境只读目录（显式选择，默认关闭）
+
+[最新 GitHub Actions 测试](https://github.com/AaronL725/grok-register/actions/runs/48108198890) 已确认：独立 CLI 成功启动后，Local API 对缺失、错误和正确 Authorization 的三次只读查询均返回成功。而另一项[无真实 Key 的启动对照实验](https://github.com/AaronL725/grok-register/actions/runs/48109113970)显示，全零测试 Key 会令 CLI 启动以退出码 1 结束，未能确认运行服务。这属于**两个不同的认证层级**，后者还不足以证实供应商返回了具体云端认证错误。
+
+为支持官方独立 CLI 的使用方式，项目新增默认关闭的 `adspower_managed_cli_readonly` 选项。管理员主动开启后，既有环境目录通过官方 `ads get-browser-list` 只读命令查询，不再要求该单独模式的 HTTP Local API 必须支持逐请求认证。启用前必须确认：当前为 Linux 同一系统用户、项目私有 0700 且非符号链接的运行时目录、PID 对应本项目安装目录中的供应商 Node 子进程、运行时状态正常、供应商启动凭证与服务端配置一致。任一证据不成立立即拒绝，不能自动退回不受保护的 HTTP 查询。返回 WebUI 的内容仅保留环境 ID、名称和分组，任何 Cookie、代理信息、凭证、原始 CLI 输出均不得外泄。
+
+**注意安全边界**：这种模式是**可信本机进程调用**，不等价于桌面 App 的逐请求 API Key 验证。只能用于可信独占 Linux 主机，不能允许不受信任的本机程序访问供应商 Local API，不应公开其端口；未核实的 Docker Sidecar 和其他机器的独立进程不适用。原本的严格 HTTP 验证模式保持默认不变，浏览器启动与自有页面测试仍采用原有安全检查。本选项不接入第三方注册或环境轮换，且当前还没有在你的实际服务器上完成该模式验收。
+
+使用：在 WebUI 开启 `adspower_enabled` 并保存，按原有按钮安装、启动项目托管的 CLI，然后开启 `adspower_managed_cli_readonly`，保存并点击「检查运行时与既有环境」。出现 `managed_cli_local_process` 只代表验证了本地进程归属，不代表云端授权或逐请求认证。
+
+手动 GitHub Actions 验收现在还会单独运行官方 `ads get-browser-list` 命令，仅检查输出是否包含结构正确的环境目录数据，然后再执行原有严格 HTTP 凭证对照。原始目录结果只保存在临时 Runner，测试结束时清理，不上传、不显示。官方 CLI 只读目录成功与 HTTP 逐请求认证成功是不同的判断；前者不能覆盖后者的失败结果。

@@ -92,6 +92,38 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         list_profiles.assert_not_called()
 
+    def test_explicit_local_cli_readonly_mode_does_not_call_raw_api(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_readonly=True)
+        result = {"profiles": [{"profile_id": "p1", "name": "Local", "group_name": ""}],
+                  "count": 1, "page": 1, "total": 1,
+                  "access_model": "managed_cli_local_process",
+                  "authenticated": None}
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.profiles_via_managed_cli",
+                 return_value=result) as cli, patch(
+            "adspower_runtime.AdsPowerLocalApi.profiles"
+        ) as raw:
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["access_model"], "managed_cli_local_process")
+        self.assertIsNone(response.json()["authenticated"])
+        cli.assert_called_once_with(1)
+        raw.assert_not_called()
+
+    def test_local_cli_readonly_mode_rejects_unverified_process(self):
+        from adspower_runtime_process import ProcessError
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_readonly=True)
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.profiles_via_managed_cli",
+                 side_effect=ProcessError("runtime_ownership_unverified")):
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "runtime_ownership_unverified")
+
     def test_profile_catalog_exposes_only_sanitized_metadata(self):
         with patch.object(server, "_require_local_installer"), patch.object(
             server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)

@@ -1,3 +1,5 @@
+import os
+import json
 import tempfile
 import threading
 import unittest
@@ -250,6 +252,69 @@ class ProcessTests(unittest.TestCase):
             with self.assertRaises(runtime.ProcessError):
                 runtime.stop_confirmed()
         cli.assert_not_called()
+
+
+    def test_managed_cli_readonly_sanitizes_vendor_catalog(self):
+        raw = ('Executing command: get-browser-list, params: {"page":1,"limit":50}\\n'
+               'Result:\\n{"list":[{"profile_id":"p1","name":"Owned",'
+               '"group_name":"A","password":"DO-NOT-EXPOSE","cookie":"private"},'
+               '{"profile_id":"../bad","name":"ignored"}],"total":2}\\n')
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value=raw
+        ) as cli:
+            result = runtime.profiles_via_managed_cli()
+        self.assertEqual(result["profiles"], [{
+            "profile_id": "p1", "name": "Owned", "group_name": "A"
+        }])
+        self.assertEqual(result["access_model"], "managed_cli_local_process")
+        self.assertIsNone(result["authenticated"])
+        self.assertNotIn("DO-NOT-EXPOSE", json.dumps(result))
+        cli.assert_called_once_with("get-browser-list", timeout=30,
+                                    args=('{"page":1,"limit":50}',))
+
+    def test_managed_cli_readonly_requires_verified_owner(self):
+        with patch.object(runtime, "_verified_managed_cli",
+                          side_effect=runtime.ProcessError("runtime_ownership_unverified")), patch.object(
+            runtime, "_cli"
+        ) as cli:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.profiles_via_managed_cli()
+        self.assertEqual(exc.exception.status, "runtime_ownership_unverified")
+        cli.assert_not_called()
+
+    def test_managed_cli_readonly_refuses_unclear_response(self):
+        for output in ("garbage", 'Executing command: get-browser-list, params: {"page":1}', '{"message":"error"}'):
+            with self.subTest(output=output), patch.object(
+                runtime, "_verified_managed_cli", return_value=50325
+            ), patch.object(runtime, "_cli", return_value=output):
+                with self.assertRaises(runtime.ProcessError) as exc:
+                    runtime.profiles_via_managed_cli()
+                self.assertEqual(exc.exception.status, "invalid_response")
+
+    def test_managed_cli_owner_and_key_are_bound_to_private_home(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "runtime"
+            home.mkdir(mode=0o700)
+            store = home / ".adspowerCli"
+            store.mkdir(mode=0o700)
+            (store / runtime._VENDOR_STATE_NAME).write_text(
+                json.dumps({"apiKey": "test-private-key"}), encoding="utf-8"
+            )
+            with patch.object(runtime, "runtime_home", return_value=home), patch.object(
+                runtime, "status", return_value={"status": "running", "port": 50325}
+            ), patch.object(runtime, "_owned_vendor_pid", return_value=os.getpid()), patch.dict(
+                "os.environ", {"ADS_API_KEY": "test-private-key"}
+            ):
+                self.assertEqual(runtime._verified_managed_cli(), 50325)
+                os.environ["ADS_API_KEY"] = "different-key"
+                with self.assertRaises(runtime.ProcessError) as exc:
+                    runtime._verified_managed_cli()
+                self.assertEqual(exc.exception.status, "runtime_credential_mismatch")
+            home.chmod(0o755)
+            with patch.object(runtime, "runtime_home", return_value=home):
+                with self.assertRaises(runtime.ProcessError) as exc:
+                    runtime._verified_managed_cli()
+            self.assertEqual(exc.exception.status, "runtime_ownership_unverified")
 
 
 if __name__ == "__main__":

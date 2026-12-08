@@ -14,6 +14,7 @@
   "outlook_accounts_file": "./output/mailboxes/outlook-accounts.txt",
   "database_path": "./data/grok-register.sqlite3",
   "adspower_enabled": false,
+  "adspower_managed_cli_readonly": false,
   "adspower_profile_limit": 1,
   "adspower_account_quota": null,
   "adspower_profile_ids": "",
