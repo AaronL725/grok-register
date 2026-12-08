@@ -47,6 +47,17 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 
 另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出第一页数量，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。本 PR 不声称已经完成此项真实验收。
 
+## GitHub Actions 安全实机验收（需管理员手动触发）
+
+公开仓库已有 [AdsPower live runtime acceptance](https://github.com/AaronL725/grok-register/actions/workflows/adspower-live-acceptance.yml)，但它不是自动运行的无密钥 CI；真实授权测试必须由仓库管理员手动发起。配置步骤：
+
+1. 进入仓库 **Settings → Environments**，创建或打开 `adspower-acceptance`，在 **Environment secrets** 中添加 `ADS_API_KEY`。不要把真实 Key 放入 workflow YAML、代码、PR、Issue、工作流输入或命令行；GitHub 插件不支持代为设置 Secrets。
+2. 进入 **Actions → AdsPower live runtime acceptance (manual only) → Run workflow**，选择 `main` 并勾选 `authorized`。仅 `main` 分支可运行带密钥的 Job；普通 PR CI 不接触这个密钥。
+3. 工作流在 GitHub-hosted Ubuntu 24.04 / Node.js 22 上固定安装官方 npm CLI `2.1.7`，隔离 `HOME`，启动 CLI，验证运行时状态，并对同一个回环只读环境目录 API 执行「无认证头、随机错误 Key、有效 Key」三项对照。前两者必须被明确拒绝，后一项必须返回结构正确的 `code: 0`，否则工作流标记失败。不记录或输出环境列表、Key 或原始供应商日志。
+4. 结束时使用官方 `ads stop` 清理，删除隔离运行目录。测试结果仅证明该 Linux Runner 的本地接口是否**强制**校验凭证，并不能证明云端认证原因、浏览器内核安装、CDP、自有页面连接或完整注册流程已通过。失败时先区分启动失败、接口不可达和安全校验失效，不关闭认证检查。
+
+**风险边界**：工作流会在第三方托管的临时 GitHub Runner 上执行供应商 CLI，CLI 自身可能暂时把 Key 明文写入运行目录；不能保证供应商不接收、记录或保留凭证。测试应使用可重置的 Key，并在完成后撤销/轮换该 Key，删除 GitHub Environment 中不再使用的 Secret。仅承诺仓库代码和本项目日志不包含明文，不承诺把 Key 提交到公开 Git 历史后再删除就能消除泄露风险。
+
 ## 真实环境测试报告核验（2026-12-08）
 
 报告在 Linux 虚拟机上复现了 npm 证书链失败：企业或受限网络需要受信任的 `NODE_EXTRA_CA_CERTS`，有时还需要 `NODE_USE_ENV_PROXY=1`。安装器和本机 CLI 现只透传白名单中的证书、代理配置，不透传 `NODE_OPTIONS`、账户其他凭证或 npm 令牌。安装预览需人工点击，异常仅返回脱敏的固定类别（证书、网络、超时、执行失败）；不会把供应商控制台输出原样发给网页。
