@@ -244,6 +244,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [installationError, setInstallationError] = useState('')
   const [installing, setInstalling] = useState(false)
   const [runtime, setRuntime] = useState<string | null>(null)
+  const [cliStatus, setCliStatus] = useState<string | null>(null)
+  const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
   const [smokeBusy, setSmokeBusy] = useState(false)
   const [smokeMessage, setSmokeMessage] = useState('')
@@ -292,6 +294,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const refreshRuntime = async () => {
     setInstallationError('')
     try {
+      const cli = await api<{status: string}>('/api/adspower/cli-status')
+      setCliStatus(cli.status)
       const state = await api<{status: string}>('/api/adspower/runtime-status')
       setRuntime(state.status)
       const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>}>('/api/adspower/profiles')
@@ -299,6 +303,19 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
     } catch (error) {
       setProfiles([])
       setInstallationError(errorMessage(error))
+    }
+  }
+  const lifecycle = async (action: 'start' | 'stop') => {
+    if (lifecycleBusy) return
+    setLifecycleBusy(true)
+    setInstallationError('')
+    try {
+      await post('/api/adspower/cli-lifecycle', { action, confirm: true })
+      await refreshRuntime()
+    } catch (error) {
+      setInstallationError(errorMessage(error))
+    } finally {
+      setLifecycleBusy(false)
     }
   }
   const testOwnedPage = async (profileId: string) => {
@@ -335,7 +352,14 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       <button className="button button-quiet" type="button" onClick={() => void refreshRuntime()}>
         {zh ? '检查运行时与既有环境' : 'Check runtime and existing profiles'}
       </button>
-      {runtime && <span className="muted">{zh ? '运行时' : 'Runtime'}: {runtime}</span>}
+      {runtime && <span className="muted">Local API: {runtime}</span>}
+      {cliStatus && <span className="muted">CLI: {cliStatus}</span>}
+      <button type="button" className="button button-quiet"
+        disabled={disabled || lifecycleBusy || cliStatus !== 'stopped'}
+        onClick={() => void lifecycle('start')}>{zh ? '确认启动 CLI' : 'Confirm CLI start'}</button>
+      <button type="button" className="button button-quiet"
+        disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
+        onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
     </div>}
     {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
       <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
