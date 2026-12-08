@@ -268,11 +268,13 @@ def profiles_via_managed_cli(page=1):
     if type(page) is not int or not 1 <= page <= 1000:
         raise ProcessError("invalid_page")
     with _lifecycle_lock:
-        _verified_managed_cli()
-        output = _cli(
-            "get-browser-list", timeout=30,
-            args=(json.dumps({"page": page, "limit": 50}, separators=(",", ":")),),
-        )
+        from adspower_sessions import coordinate_cli_lifecycle
+        with coordinate_cli_lifecycle():
+            _verified_managed_cli()
+            output = _cli(
+                "get-browser-list", timeout=30,
+                args=(json.dumps({"page": page, "limit": 50}, separators=(",", ":")),),
+            )
     data = _extract_catalog_from_cli(output)
     profiles = []
     for item in data["list"]:
@@ -304,10 +306,12 @@ def install_chrome_kernel_confirmed(version):
     if type(version) is not str or not re.fullmatch(r"[0-9]{2,3}", version):
         raise ProcessError("invalid_kernel_version")
     with _lifecycle_lock:
-        _verified_managed_cli()
-        output = _cli("download-kernel", timeout=900, args=(json.dumps({
-            "kernel_type": "Chrome", "kernel_version": version
-        }, separators=(",", ":")),))
+        from adspower_sessions import coordinate_cli_lifecycle
+        with coordinate_cli_lifecycle():
+            _verified_managed_cli()
+            output = _cli("download-kernel", timeout=900, args=(json.dumps({
+                "kernel_type": "Chrome", "kernel_version": version
+            }, separators=(",", ":")),))
     latest = _last_cli_object_with(output, "status")
     if latest.get("status") != "completed":
         raise ProcessError("kernel_installation_unverified")
