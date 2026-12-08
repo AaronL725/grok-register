@@ -45,7 +45,7 @@ Starting the vendor container requires a separate explicit `up` and actual autho
 
 Run `python -m scripts.adspower_study status` to check the already-running Local API, or `python -m scripts.adspower_study list` to inspect sanitized existing profiles. Once `adspower_profile_ids` is saved, `python -m scripts.adspower_study smoke PROFILE_ID --confirm` explicitly tests one self-authored data: page. The optional container overlay can run `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`. Real API calls can count toward vendor limits; ordinary CI does not execute them.
 
-A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only the first-page count is emitted, and profile details are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. This PR does not claim that the live acceptance has been performed.
+A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only fixed diagnostic categories are printed; profile details and raw vendor responses are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. Passing offline CI does not constitute live account acceptance.
 
 ## Live-test report findings (2026-12-08)
 
@@ -77,3 +77,15 @@ The latest report observed that standalone CLI 2.1.7 on macOS arm64 could start,
 Before returning catalog metadata or running the manually selected owned-page test, the project now requires explicit rejection of both missing and incorrect credentials by the same read-only loopback endpoint and a valid response with the configured credential. If either negative control succeeds or the rejection cannot be verified, the project refuses to proceed. Negative responses are never returned to the UI or logged. Probes obey the existing one-request-per-second limit. This checks local endpoint enforcement only; it does not prove cloud authentication or account entitlement, and cannot replace vendor-side access control. Do not expose management endpoints to the internet or use undocumented startup options, internal endpoints or client credentials to circumvent verification.
 
 The report reused an existing App browser kernel; independent kernel installation remains incomplete and is not full Linux acceptance. This change does not expand platform support, automated profile management, third-party signups or internal vendor authentication.
+
+## Safe GitHub Actions live acceptance (manual only)
+
+The public repository provides [AdsPower live runtime acceptance](https://github.com/AaronL725/grok-register/actions/workflows/adspower-live-acceptance.yml), but authenticated acceptance does not run in ordinary PR CI. A repository administrator must explicitly start it:
+
+1. Go to **Settings → Environments** and create/open `adspower-acceptance`. Add the **Environment secret** `ADS_API_KEY`. Do not put the actual key in YAML, code, PRs, issues, workflow inputs or command arguments. The connected GitHub integration cannot set secrets for you.
+2. Open **Actions → AdsPower live runtime acceptance (manual only) → Run workflow**, choose `main` and select `authorized`. Credentialed runs are limited to `main` and do not run for pull requests.
+3. The workflow uses GitHub-hosted Ubuntu 24.04 and Node.js 22, installs the exact npm CLI version `2.1.7`, isolates `HOME`, verifies startup and checks the read-only loopback profile catalog with **absent Authorization, random invalid API key, and the configured key**. Both negative controls must be explicitly rejected and the positive request must return a well-formed success response. No profile details or raw vendor logs are printed or uploaded.
+4. On exit it calls the official `ads stop` and removes the temporary home. A pass verifies local authentication enforcement on that Linux runner; it does **not** prove cloud entitlement, browser-kernel installation, DevTools connectivity, owned-page execution or any third-party workflow.
+
+**Credential note:** The vendor CLI may temporarily write the key to its own state files, and the GitHub-hosted runner and vendor are separate trust domains. Rotate/revoke the testing key and delete the unused environment secret afterward. Committing a key to a public repository is not safe even if the commit is subsequently deleted; never do so.
+
