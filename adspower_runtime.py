@@ -38,7 +38,15 @@ def selected_profile_ids(config):
 class AdsPowerLocalApi:
     def __init__(self, api_key=None, port=None):
         self.api_key = api_key if api_key is not None else os.environ.get("ADS_API_KEY", "")
-        raw_port = port if port is not None else os.environ.get("ADS_LOCAL_API_PORT", "50325")
+        raw_port = port if port is not None else os.environ.get("ADS_LOCAL_API_PORT")
+        if raw_port is None:
+            # A locally managed CLI may select a free port other than 50325.
+            from adspower_runtime_process import ProcessError, status
+            try:
+                managed = status()
+                raw_port = managed.get("port", 50325)
+            except ProcessError:
+                raw_port = 50325
         try:
             self.port = int(raw_port)
         except (TypeError, ValueError) as exc:
