@@ -291,7 +291,6 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       managed_session_owner_changed: ['CLI 运行时已变化，无法安全接管旧环境', 'CLI runtime changed; cannot safely adopt old sessions'],
       managed_session_state_unverified: ['无法验证本机环境管理记录，已拒绝操作', 'Cannot verify local session ownership record; operation blocked'],
       profile_already_open: ['环境已在其他地方打开，拒绝接管', 'Profile is already open elsewhere; refusing to take over'],
-      runtime_ownership_unverified: ['无法确认项目本机独立运行时的归属', 'Cannot confirm ownership of the isolated CLI runtime'],
       authentication_not_enforced: ['独立 CLI 的 Local API 未强制校验凭证，已阻止读取环境和页面测试。官方设置是否对独立 CLI 生效尚待供应商确认。', 'Standalone CLI Local API does not enforce authentication; profile access and owned-page tests remain blocked. Vendor confirmation is required for secure standalone configuration.'],
       authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
