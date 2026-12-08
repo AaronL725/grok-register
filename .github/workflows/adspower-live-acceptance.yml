@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       authorized:
-        description: "I have authorization to test this AdsPower account and accept quota usage"
+        description: "I authorize a read-only test on this AdsPower account"
         required: true
         type: boolean
         default: false
@@ -12,63 +12,82 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: adspower-live-readonly
+  cancel-in-progress: false
+
 jobs:
   live-readonly:
-    if: ${{ inputs.authorized }}
+    # Never expose the account credential to PRs or non-default branches.
+    if: ${{ inputs.authorized && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     environment: adspower-acceptance
     steps:
-      - uses: actions/setup-node@v6
+      - name: Check out trusted main branch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - name: Verify required account secret exists
-        env:
-          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
-        run: |
-          if [ -z "$ADS_API_KEY" ]; then
-            echo "Configure ADS_API_KEY in the adspower-acceptance environment before running" >&2
-            exit 1
-          fi
-      - name: Install official package without access to account secrets
-        run: npm install -g --no-audit --no-fund --ignore-scripts adspower-browser@latest >/dev/null
 
-      - name: Start vendor runtime and verify read-only account directory
+      - name: Record non-sensitive Linux prerequisites
+        shell: bash
+        run: |
+          uname -sm
+          node --version
+          npm --version
+
+      - name: Install a pinned official CLI without account credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global --ignore-scripts --no-audit --no-fund adspower-browser@2.1.7 >/dev/null
+          test "$(ads --version)" = "2.1.7"
+
+      - name: Start standalone CLI and verify read-only API authentication
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
+          ADS_ACCEPTANCE_PORT: "50327"
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          log_dir="$(mktemp -d)"
+          if [ -z "${ADS_API_KEY:-}" ]; then
+            echo "Missing ADS_API_KEY environment secret; see repository Settings > Environments" >&2
+            exit 1
+          fi
+
+          test_dir="$(mktemp -d)"
+          mkdir -m 700 "$test_dir/home"
+          export HOME="$test_dir/home"
+          export XDG_CONFIG_HOME="$HOME"
+          export XDG_DATA_HOME="$HOME"
+          export API_PORT="$ADS_ACCEPTANCE_PORT"
+
           cleanup() {
-            ads stop >/dev/null 2>&1 || true
-            rm -rf "$log_dir"
+            timeout 30s ads stop >/dev/null 2>&1 || true
+            rm -rf "$test_dir"
           }
           trap cleanup EXIT
 
-          # This workflow is opt-in and runs only on an ephemeral GitHub runner.
-          ads start >"$log_dir/start.log" 2>&1
-          ads status >"$log_dir/status.log" 2>&1
-          ads get-browser-list '{"page":1,"limit":50}' >"$log_dir/list.log" 2>&1
+          if ! timeout 100s ads start >"$test_dir/start.log" 2>&1; then
+            python scripts/adspower_live_ci.py classify "$test_dir/start.log"
+            exit 1
+          fi
+          if ! timeout 20s ads status >"$test_dir/status.log" 2>&1; then
+            python scripts/adspower_live_ci.py classify "$test_dir/start.log"
+            exit 1
+          fi
+          if ! grep -Fq 'running at' "$test_dir/status.log"; then
+            python scripts/adspower_live_ci.py classify "$test_dir/start.log"
+            echo "AdsPower runtime not confirmed running"
+            exit 1
+          fi
 
-          python - "$log_dir/list.log" <<'PY'
-          import json
-          import pathlib
-          import sys
-
-          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
-          decoder = json.JSONDecoder()
-          for offset, char in enumerate(raw):
-              if char != "{":
-                  continue
-              try:
-                  parsed, _ = decoder.raw_decode(raw[offset:])
-              except ValueError:
-                  continue
-              if isinstance(parsed, dict) and isinstance(parsed.get("list"), list):
-                  print("Live account directory API verified; entries on first page:", len(parsed["list"]))
-                  break
-          else:
-              raise SystemExit("Account directory API could not be verified; private logs are not published")
-          PY
+          # A 200/code:0 read without authorization is NOT a successful test.
+          # The verifier suppresses profile data and vendor response bodies.
+          python scripts/adspower_live_ci.py verify
