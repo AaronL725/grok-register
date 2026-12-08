@@ -1,0 +1,85 @@
+"""Explicit CLI lifecycle controls in a dedicated private runtime home.
+
+Only the official CLI can manage the vendor child process. This module does
+not operate browser profiles, install kernels, or integrate registration.
+"""
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from adspower_installer import managed_binary
+
+
+class ProcessError(RuntimeError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(status)
+
+
+def runtime_home():
+    return Path.home() / ".local" / "share" / "grok-register" / "adspower-runtime"
+
+
+def _cli(command, timeout=15):
+    binary = managed_binary()
+    if not binary.is_file():
+        raise ProcessError("cli_not_installed")
+    home = runtime_home()
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    home.chmod(0o700)
+    env = {
+        key: value for key, value in os.environ.items()
+        if key not in {"NPM_TOKEN", "NODE_OPTIONS", "GITHUB_TOKEN", "GH_TOKEN"}
+        and not key.lower().startswith("npm_config_")
+    }
+    env["HOME"] = str(home)
+    env["XDG_CONFIG_HOME"] = str(home)
+    env["XDG_DATA_HOME"] = str(home)
+    try:
+        result = subprocess.run(
+            [str(binary), command], cwd=home, env=env,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=timeout, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ProcessError("cli_execution_failed") from exc
+    if result.returncode:
+        raise ProcessError("cli_execution_failed")
+    # Vendor logs can include secrets; do not return stdout to API callers.
+    return result.stdout
+
+
+def status():
+    output = _cli("status")
+    if "not running" in output or "not started" in output or "stopped" in output:
+        return {"status": "stopped"}
+    if "running at" in output:
+        match = re.search(r"(?:local\.adspower\.net|127\.0\.0\.1):(\d{2,5})", output)
+        if match and 1024 <= int(match.group(1)) <= 65535:
+            return {"status": "running", "port": int(match.group(1))}
+    return {"status": "unverified"}
+
+
+def start_confirmed():
+    if not os.environ.get("ADS_API_KEY", "").strip():
+        raise ProcessError("missing_credentials")
+    before = status()
+    if before["status"] != "stopped":
+        raise ProcessError("runtime_not_stopped")
+    _cli("start", timeout=90)
+    after = status()
+    if after["status"] != "running":
+        raise ProcessError("runtime_start_unverified")
+    return after
+
+
+def stop_confirmed():
+    before = status()
+    if before["status"] != "running":
+        raise ProcessError("runtime_not_running")
+    _cli("stop", timeout=30)
+    after = status()
+    if after["status"] != "stopped":
+        raise ProcessError("runtime_stop_unverified")
+    return after
