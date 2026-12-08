@@ -136,6 +136,43 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.json()["profiles"][0]["profile_id"], "test_1")
         self.assertEqual(response.headers["cache-control"], "no-store")
 
+    def test_confirmed_smoke_uses_owned_managed_cli_when_explicitly_enabled(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True,
+                   adspower_profile_ids="test_1")
+        result = {"ok": True, "profile_id": "test_1",
+                  "page": "self_authored_data_url",
+                  "access_model": "managed_cli_local_process",
+                  "authenticated": None}
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.smoke_owned_page_via_managed_cli",
+                 return_value=result) as cli, patch(
+            "adspower_runtime.smoke_owned_page"
+        ) as http:
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": True, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["page"], "self_authored_data_url")
+        self.assertIsNone(response.json()["authenticated"])
+        cli.assert_called_once_with("test_1", cfg)
+        http.assert_not_called()
+
+    def test_managed_cli_smoke_fails_closed_on_bad_process_ownership(self):
+        from adspower_runtime_process import ProcessError
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True)
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.smoke_owned_page_via_managed_cli",
+                 side_effect=ProcessError("runtime_ownership_unverified")):
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": True, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "runtime_ownership_unverified")
+
     def test_smoke_requires_explicit_selection(self):
         with patch.object(server, "_require_local_installer"), patch.object(
             server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
