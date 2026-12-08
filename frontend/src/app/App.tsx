@@ -243,6 +243,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [preview, setPreview] = useState<AdsPowerInstallPreview | null>(null)
   const [installationError, setInstallationError] = useState('')
   const [installing, setInstalling] = useState(false)
+  const [checkingLatest, setCheckingLatest] = useState(false)
   const [runtime, setRuntime] = useState<string | null>(null)
   const [cliStatus, setCliStatus] = useState<string | null>(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
@@ -250,6 +251,22 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [smokeBusy, setSmokeBusy] = useState(false)
   const [smokeMessage, setSmokeMessage] = useState('')
   const zh = language === 'zh'
+  const readableError = (error: unknown): string => {
+    const code = errorMessage(error)
+    const messages: Record<string, [string, string]> = {
+      npm_tls_certificate_error: ['npm TLS 证书验证失败，请检查本机 NODE_EXTRA_CA_CERTS 与网络代理配置', 'npm TLS certificate verification failed; check NODE_EXTRA_CA_CERTS and proxy settings'],
+      npm_network_error: ['npm 网络连接失败，请检查代理或 DNS', 'npm network request failed; check proxy or DNS'],
+      npm_timeout: ['npm 请求超时，请检查网络与代理', 'npm request timed out; check network and proxy'],
+      npm_launch_failed: ['无法启动 npm，请检查 Node.js 与 npm 安装', 'Could not launch npm; check Node.js/npm installation'],
+      npm_execution_failed: ['npm 执行失败，请在本机检查 npm 日志', 'npm failed; inspect local npm logs'],
+      cli_tls_certificate_error: ['CLI TLS 证书校验失败，请检查本机证书配置', 'CLI TLS verification failed; check local certificates'],
+      cli_network_error: ['CLI 网络连接失败，请检查网络与代理', 'CLI network request failed; check network and proxy'],
+      cli_timeout: ['CLI 命令超时', 'CLI command timed out'],
+      cli_launch_failed: ['无法启动 CLI，请检查安装和运行时权限', 'Could not launch CLI; check installation and permissions'],
+      cli_auth_or_login_rejected: ['CLI 认证被供应商拒绝：可能是登录状态或 API Key 问题，尚不能断定 Key 无效', 'Vendor rejected CLI authentication: login status or API key may be responsible'],
+    }
+    return messages[code]?.[zh ? 0 : 1] ?? code
+  }
   const labels = {
     disabled: zh ? '未启用' : 'Disabled',
     missing_dependency: zh ? '缺少 CLI' : 'CLI not found',
@@ -271,11 +288,27 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   useEffect(() => {
     if (!enabled || disabled) return
     let cancelled = false
-    void api<AdsPowerInstallPreview>('/api/adspower/install-preview')
-      .then(data => { if (!cancelled) { setPreview(data); setInstallationError('') } })
-      .catch(error => { if (!cancelled) setInstallationError(errorMessage(error)) })
+    // A lightweight local-only status check enables the correct button.
+    // Do not contact npm merely because the settings panel was opened.
+    void api<{status: string}>('/api/adspower/cli-status')
+      .then(data => { if (!cancelled) setCliStatus(data.status) })
+      .catch(() => { if (!cancelled) setCliStatus('unverified') })
     return () => { cancelled = true }
   }, [enabled, disabled])
+
+  const checkLatest = async () => {
+    if (checkingLatest) return
+    setCheckingLatest(true)
+    setPreview(null)
+    setInstallationError('')
+    try {
+      setPreview(await api<AdsPowerInstallPreview>('/api/adspower/install-preview'))
+    } catch (error) {
+      setInstallationError(readableError(error))
+    } finally {
+      setCheckingLatest(false)
+    }
+  }
 
   const install = async () => {
     if (!preview || installing) return
@@ -286,7 +319,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       await refresh()
       setPreview({ ...preview, installed_version: preview.version })
     } catch (error) {
-      setInstallationError(errorMessage(error))
+      setInstallationError(readableError(error))
     } finally {
       setInstalling(false)
     }
@@ -302,7 +335,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       setProfiles(listing.profiles)
     } catch (error) {
       setProfiles([])
-      setInstallationError(errorMessage(error))
+      setInstallationError(readableError(error))
     }
   }
   const lifecycle = async (action: 'start' | 'stop') => {
@@ -313,7 +346,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       await post('/api/adspower/cli-lifecycle', { action, confirm: true })
       await refreshRuntime()
     } catch (error) {
-      setInstallationError(errorMessage(error))
+      setInstallationError(readableError(error))
     } finally {
       setLifecycleBusy(false)
     }
@@ -326,7 +359,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       await post('/api/adspower/smoke', { profile_id: profileId, confirm: true })
       setSmokeMessage(zh ? '自有页面测试成功' : 'Owned-page smoke test passed')
     } catch (error) {
-      setSmokeMessage(errorMessage(error))
+      setSmokeMessage(readableError(error))
     } finally {
       setSmokeBusy(false)
     }
@@ -372,6 +405,10 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
     {enabled && smokeMessage && <p className="muted">{smokeMessage}</p>}
     {enabled && installationError && <p className="validation-error">{installationError}</p>}
     <div className="toolbar-actions">
+      <button className="button button-quiet" type="button" disabled={!enabled || disabled || checkingLatest || installing}
+        onClick={() => void checkLatest()}>{checkingLatest
+          ? (zh ? '查询中…' : 'Checking…')
+          : (zh ? '检查最新 CLI 版本' : 'Check latest CLI version')}</button>
       <button className="button button-quiet" type="button" disabled={!enabled || disabled || checking}
         onClick={() => void refresh()}>{checking ? (zh ? '检查中' : 'Checking') : (zh ? '刷新本地诊断' : 'Refresh local diagnostics')}</button>
       <a href="https://help.adspower.com/docs/api" target="_blank" rel="noreferrer">{zh ? '官方帮助' : 'Official help'}</a>
