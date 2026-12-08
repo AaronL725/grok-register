@@ -31,15 +31,6 @@ class OutlookWebApiTests(unittest.TestCase):
             return self.server.engine.config
         return load
 
-    def test_index_includes_outlook_asset_and_health_button(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("/outlook-mailbox.js", response.text)
-        asset = self.client.get("/outlook-mailbox.js")
-        self.assertEqual(asset.status_code, 200)
-        self.assertIn("Test pool", asset.text)
-        self.assertIn("/api/mailboxes/outlook/test", asset.text)
-
     def test_pool_api_roundtrip_is_no_store_and_config_has_no_secrets(self):
         row = "u@example.com----pw----client----secret-refresh-token----auto\n"
         with tempfile.TemporaryDirectory() as tmp:

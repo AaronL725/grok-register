@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.exceptions import HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from app_config import DEFAULT_CONFIG
 from web import server
@@ -49,12 +49,15 @@ class ReactWebUITests(unittest.TestCase):
             self.assertEqual(Path(response.path), index)
             self.assertEqual(response.headers["cache-control"], "no-store")
 
-    def test_root_keeps_legacy_webui_as_build_fallback(self):
+    def test_root_explains_missing_frontend_build(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(server, "FRONTEND_DIST", Path(directory)):
                 response = server.index()
-            self.assertIsInstance(response, HTMLResponse)
-            self.assertIn("grok-register", response.body.decode("utf-8"))
+            self.assertIsInstance(response, PlainTextResponse)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            for command in ("cd frontend", "npm install", "npm run build"):
+                self.assertIn(command, response.body.decode("utf-8"))
 
     def test_asset_route_serves_build_assets_and_rejects_paths(self):
         with tempfile.TemporaryDirectory() as directory:

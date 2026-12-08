@@ -26,6 +26,21 @@ test('the workspace keeps all primary operator workflows', async () => {
   }
 })
 
+test('workspace keeps bilingual navigation, repository link and mailbox test controls', async () => {
+  const app = await read('../src/app/App.tsx')
+  assert.ok(app.includes("localStorage.getItem('grok_register_lang')"))
+  assert.ok(app.includes("localStorage.setItem('grok_register_lang', language)"))
+  assert.ok(app.includes("onClick={() => setLanguage('zh')}"))
+  assert.ok(app.includes("onClick={() => setLanguage('en')}"))
+  assert.ok(app.includes('href="https://github.com/AaronL725/grok-register" target="_blank"'))
+  assert.ok(app.includes("onClick={() => runHealthCheck(false)}"))
+  assert.ok(app.includes("onClick={() => runHealthCheck(true)}"))
+  assert.ok(app.includes("testPool: '测试邮箱池'"))
+  assert.ok(app.includes("testPool: 'Test pool'"))
+  assert.match(app, /onClick=\{onTest\}[^\n]*t\(language, 'testPool'\)/)
+  assert.ok(app.includes("onTest={() => void mailboxAction('test')}"))
+})
+
 test('numeric configuration inputs preserve empty values and validate ranges', async () => {
   const app = await read('../src/app/App.tsx')
   assert.match(app, /raw === '' \? '' : Number\(raw\)/)

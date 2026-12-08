@@ -251,7 +251,7 @@ See the [Docker deployment guide](docs/docker.en.md) for details, backups, and o
 
 ### WebUI (optional)
 
-See [Quick Start](#quick-start) for launch commands. The WebUI listens on `127.0.0.1:8092` by default and uses a React 19 + TypeScript frontend with a local FastAPI API. It provides bilingual configuration, start/stop controls, batch statistics, real-time logs, proxy-pool node status, subscription parsing statistics, reload, and manual testing. If `frontend/dist` has not been built, the server temporarily falls back to the legacy static interface.
+See [Quick Start](#quick-start) for launch commands. The WebUI listens on `127.0.0.1:8092` by default and uses a React 19 + TypeScript frontend with a local FastAPI API. It provides bilingual configuration, start/stop controls, batch statistics, real-time logs, proxy-pool node status, subscription parsing statistics, reload, and manual testing. Build `frontend/dist` using the Quick Start commands before using the local WebUI. If it has not been built, the WebUI displays build instructions while backend APIs remain available. The Docker image already includes the compiled frontend.
 
 ### GUI
 
@@ -621,11 +621,7 @@ Recovery uses file locks, deduplication, and atomic replacement. Repeating the o
 │   ├── src/lib/               # TypeScript API contracts
 │   └── package.json           # React / TypeScript / Vite
 ├── web/
-│   ├── server.py              # FastAPI WebUI control layer
-│   ├── index.html             # WebUI page
-│   ├── outlook-mailbox.js     # Outlook mailbox-pool WebUI interactions
-│   ├── proxy-pool.js          # Proxy-pool WebUI interactions
-│   └── proxy-pool.css         # Proxy-pool WebUI styles
+│   └── server.py              # FastAPI WebUI control layer
 ├── docs/proxy-pool.en.md      # Detailed proxy-pool documentation
 ├── config.example.json        # Complete configuration example
 ├── requirements.txt           # Core dependencies

@@ -1,6 +1,6 @@
 # Grok Register React WebUI
 
-The local control plane uses React 19, TypeScript and Vite. FastAPI remains the API owner and serves the compiled frontend from frontend/dist when it exists. If the frontend has not been built, the existing static WebUI remains available as a compatibility fallback.
+The local control plane uses React 19, TypeScript and Vite. FastAPI remains the API owner and serves the compiled frontend from `frontend/dist`. Build the frontend before opening the WebUI. If the build is missing, the root URL returns HTTP 503 with build instructions; API routes remain available for development. Docker images already include the compiled frontend.
 
 ## Requirements
 
