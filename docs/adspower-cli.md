@@ -147,3 +147,14 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 在真实验收成功之前，不应把长期 WebUI 会话管理标记为“实机验收通过”。即使项目会话验收通过，独立 Runtime 原始 HTTP Local API 的无 Key/假 Key 请求仍必须被严格检查；当前供应商端的未鉴权行为不能由项目冒充已经修复。
 
 项目的短时 `temporary_managed_browser` 上下文与手动会话共用同一个跨进程锁和持久化管理记录。若供应商启动命令超时而关闭失败，会保留本机管理记录，以便管理员在恢复 CLI 后关闭仍然活动的选定环境。该上下文在退出前独占跨进程会话锁，适合短时自有页面任务；不要用于长期任务或假设可在运行期间同时由另一进程操作其他环境。
+
+
+### 通过 SSH 安全访问 VPS 上的本机 WebUI
+
+AdsPower 环境启停是高权限操作，WebUI 写接口仅允许服务器本机的回环请求，不能通过未经认证的公开反向代理开放。若 CLI 部署在远程 VPS，在自己的电脑上建立 SSH 本地端口转发（将 `your-vps` 替换为实际 SSH 目标）：
+
+```bash
+ssh -N -L 8092:127.0.0.1:8092 your-vps
+```
+
+随后在本地打开 `http://127.0.0.1:8092`。服务器保持 `python -m web.server` 的默认 `127.0.0.1:8092` 监听即可。SSH 隧道让远程操作仍通过服务器的本机 WebUI 入口，不必暴露 AdsPower Local API、CDP 或 WebUI 到公网。请使用受信任的 SSH 账户及设备；本项目不会自动配置服务器防火墙或 SSH。
