@@ -110,6 +110,21 @@ class LiveAcceptanceTests(unittest.TestCase):
         self.assertEqual(str(exc.exception), "missing_github_environment_secret")
         self.assertFalse(called)
 
+    def test_official_cli_catalog_is_checked_without_exposing_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private.txt"
+            path.write_text(
+                'Executing get-browser-list {"page":1}\\n'
+                '{"list":[{"profile_id":"p1","password":"DO-NOT-LEAK"}],"total":1}',
+                encoding="utf-8",
+            )
+            self.assertIsNone(ci.verify_official_cli_catalog(path))
+            path.write_text('{"code":-1,"msg":"private-error"}', encoding="utf-8")
+            with self.assertRaises(ci.AcceptanceError) as exc:
+                ci.verify_official_cli_catalog(path)
+            self.assertEqual(str(exc.exception), "cli_catalog_invalid_response")
+            self.assertNotIn("private-error", str(exc.exception))
+
     def test_sanitized_log_classification(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "vendor.log"
