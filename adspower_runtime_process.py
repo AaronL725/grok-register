@@ -281,6 +281,26 @@ def profiles_via_managed_cli(page=1):
     }
 
 
+
+def install_chrome_kernel_confirmed(version):
+    """Manually install a selected official Chrome kernel in the managed runtime.
+
+    Download reaching 100% is not enough: require an explicit completed state.
+    No profile is opened or modified by this operation.
+    """
+    if type(version) is not str or not re.fullmatch(r"[0-9]{2,3}", version):
+        raise ProcessError("invalid_kernel_version")
+    with _lifecycle_lock:
+        _verified_managed_cli()
+        output = _cli("download-kernel", timeout=900, args=(json.dumps({
+            "kernel_type": "Chrome", "kernel_version": version
+        }, separators=(",", ":")),))
+    latest = _last_cli_object_with(output, "status")
+    if latest.get("status") != "completed":
+        raise ProcessError("kernel_installation_unverified")
+    return {"installed": True, "kernel_type": "Chrome", "kernel_version": version}
+
+
 def _last_cli_object_with(output, field):
     """Parse a data-only object from vendor stdout; never expose raw output."""
     if len(output) > 2 * 1024 * 1024:
