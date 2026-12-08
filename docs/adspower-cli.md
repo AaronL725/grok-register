@@ -175,3 +175,12 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 可选 `ADSPOWER_CLI_API_PORT` 指定 CLI Local API 端口（默认为 50325，必须为 1024–65535），避免与同一 VPS 的其他服务冲突。然后通过前述 SSH 隧道访问本机 `127.0.0.1:8092`，在 WebUI 显式启用 AdsPower 选项、确认安装官方 CLI、启动运行时、安装匹配的 Chrome 内核，并操作已保存的环境。不要把 API Key 写入仓库的 JSON 文件。普通 `compose.yaml` 默认路径不变。
 
 **安全限制：**为了让 WebUI 接收真实的 `127.0.0.1` 来源而无需放宽高权限动作校验，本可选配置使用 `network_mode: host`、清除端口映射，并强制 Uvicorn 监听 `127.0.0.1:8092`。这意味着容器共享 VPS 的**整个主机网络命名空间**；供应商未强制鉴权的 CLI Local API 同样位于主机回环地址，可被同机其他本地进程访问。**仅能用于所有本机账号和容器均可信的受控 VPS**；不适合多租户主机，也不是对供应商鉴权漏洞的修复。切勿同时加载新旧两份 AdsPower Compose 文件。Chrome 内核在此 Debian 容器内能否实际启动，仍须在真实授权环境另行验收；CI 仅验证可构建、同用户身份、Node/npm 和本机管理入口。
+
+
+### 同用户 Docker 镜像的真实浏览器验收
+
+手动 GitHub Actions `AdsPower live runtime acceptance (manual only)` 现在新增 `run_container_smoke`（默认关闭）。仅当管理员显式勾选 `authorized` 与此选项，并填写选定既有环境所需的 `kernel_version`（例如 157）时，它才使用私有的 `ADS_API_KEY` 和 `ADS_ACCEPTANCE_PROFILE_ID` Environment Secrets，在 GitHub Ubuntu 临时 Runner 上构建可选 `adspower-runtime` 镜像并启动一个非 root 容器。
+
+该容器会**在运行期间**通过项目安装器安装固定版本官方 CLI 2.1.7，启动专用 CLI，安装并确认官方 Chrome 内核，通过真实 DrissionPage/CDP 操作自编写的 `data:` 页面，然后验证持久会话管理的启动、查询、关闭，并停止 CLI。整个过程不打开第三方注册页面、不公开凭证、环境 ID 或 CDP 地址，且不把下载的内核重新分发到镜像。
+
+**验收状态以单独的 `live-container` Job 输出为准**：普通 Docker CI 构建通过仅说明 Node/npm/容器与本机 WebUI 路由可用，不等于真实浏览器内核在 Debian 容器中可以运行。该 Job 尚须由管理员手动触发；即使它通过也不会改变原始 HTTP Local API 缺乏逐请求鉴权的发现。
