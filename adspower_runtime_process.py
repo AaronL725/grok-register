@@ -154,27 +154,29 @@ def start_confirmed():
     with _lifecycle_lock:
         if not os.environ.get("ADS_API_KEY", "").strip():
             raise ProcessError("missing_credentials")
-        before = status()
-        if before["status"] != "stopped":
-            raise ProcessError("runtime_not_stopped")
-        try:
-            _cli("start", timeout=90)
-        except ProcessError as exc:
-            # The official CLI can exit while its detached Node child remains.
-            # Only clean up a verified child from our isolated runtime HOME.
+        from adspower_sessions import coordinate_cli_lifecycle
+        with coordinate_cli_lifecycle():
+            before = status()
+            if before["status"] != "stopped":
+                raise ProcessError("runtime_not_stopped")
             try:
-                _clean_owned_vendor_child()
-            except ProcessError:
-                raise ProcessError("runtime_cleanup_failed") from exc
-            raise
-        after = status()
-        if after["status"] != "running":
-            try:
-                _clean_owned_vendor_child()
+                _cli("start", timeout=90)
             except ProcessError as exc:
-                raise ProcessError("runtime_cleanup_failed") from exc
-            raise ProcessError("runtime_start_unverified")
-        return after
+                # The official CLI can exit while its detached Node child remains.
+                # Only clean up a verified child from our isolated runtime HOME.
+                try:
+                    _clean_owned_vendor_child()
+                except ProcessError:
+                    raise ProcessError("runtime_cleanup_failed") from exc
+                raise
+            after = status()
+            if after["status"] != "running":
+                try:
+                    _clean_owned_vendor_child()
+                except ProcessError as exc:
+                    raise ProcessError("runtime_cleanup_failed") from exc
+                raise ProcessError("runtime_start_unverified")
+            return after
 
 
 def stop_confirmed():
