@@ -88,6 +88,15 @@ jobs:
             exit 1
           fi
 
+          # Verify the official CLI path separately. It uses the bootstrap
+          # credential from the isolated vendor runtime and is not evidence
+          # that raw HTTP Local API requests require bearer authentication.
+          if ! timeout 30s ads get-browser-list '{"page":1,"limit":1}' >"$test_dir/cli-catalog.log" 2>&1; then
+            echo "Official CLI catalog: FAILED (vendor command execution)"
+            exit 1
+          fi
+          python scripts/adspower_live_ci.py verify-cli-catalog "$test_dir/cli-catalog.log"
+
           # A 200/code:0 read without authorization is NOT a successful test.
           # The verifier suppresses profile data and vendor response bodies.
           python scripts/adspower_live_ci.py verify
