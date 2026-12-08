@@ -326,7 +326,7 @@ def _cli_browser_ws(output):
     ws = data.get("ws")
     address = ws.get("puppeteer") if isinstance(ws, dict) else None
     matched = re.fullmatch(
-        r"ws://127\\.0\\.0\\.1:(\\d{2,5})/devtools/browser/[A-Za-z0-9-]+",
+        r"ws://127\.0\.0\.1:(\d{2,5})/devtools/browser/[A-Za-z0-9-]+",
         address if isinstance(address, str) else "",
     )
     if matched is None or not 1024 <= int(matched.group(1)) <= 65535:
