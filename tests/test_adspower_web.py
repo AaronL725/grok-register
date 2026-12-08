@@ -82,6 +82,28 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.json()["version"], "2.1.7")
         install.assert_called_once_with("2.1.7")
 
+    def test_cli_lifecycle_needs_explicit_confirmation(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime_process.start_confirmed") as start:
+            response = self.client.post("/api/adspower/cli-lifecycle", json={
+                "confirm": False, "action": "start",
+            })
+        self.assertEqual(response.status_code, 400)
+        start.assert_not_called()
+
+    def test_cli_start_returns_only_sanitized_status(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime_process.start_confirmed", return_value={
+            "status": "running", "port": 50325
+        }):
+            response = self.client.post("/api/adspower/cli-lifecycle", json={
+                "confirm": True, "action": "start",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "running")
+
     def test_failed_config_save_restores_previous_settings(self):
         previous = dict(DEFAULT_CONFIG)
         with patch.dict(server.engine.config, previous, clear=True), patch.dict(

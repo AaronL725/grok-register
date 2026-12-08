@@ -65,6 +65,8 @@ test('AdsPower runtime and explicit owned-page smoke stay separate from registra
     assert.ok(app.includes(path))
   }
   assert.ok(app.includes('profile_id: profileId, confirm: true'))
+  assert.ok(app.includes('/api/adspower/cli-lifecycle'))
+  assert.ok(app.includes('/api/adspower/cli-status'))
 })
 
 test('settings cannot be edited while a configuration save is in flight', async () => {
