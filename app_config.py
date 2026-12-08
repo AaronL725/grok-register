@@ -27,6 +27,7 @@ DEFAULT_CONFIG = {
     "database_path": "./data/grok-register.sqlite3",
     "adspower_enabled": False,
     "adspower_managed_cli_readonly": False,
+    "adspower_managed_cli_owned_page": False,
     "adspower_profile_limit": 1,
     "adspower_account_quota": None,
     "adspower_profile_ids": "",
@@ -137,6 +138,7 @@ def validate_config_structure(raw):
         "proxy_pool_probe_dual_stack", "proxy_pool_persist_health",
         "proxy_pool_subscription_public_only", "proxy_pool_preflight_enabled",
         "adspower_enabled", "adspower_managed_cli_readonly",
+        "adspower_managed_cli_owned_page",
     )
     for key in bool_keys:
         cfg[key] = _require_bool(cfg, key)
