@@ -73,7 +73,9 @@ def _read(path, pid):
         for profile in state["profiles"]:
             if _active(profile) != "Inactive":
                 raise SessionError("managed_session_owner_changed")
-        return {"runtime_pid": pid, "profiles": []}
+        fresh = {"runtime_pid": pid, "profiles": []}
+        _write(path, fresh)
+        return fresh
     return state
 
 
