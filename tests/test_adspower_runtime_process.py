@@ -12,7 +12,7 @@ class ProcessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "cli"
             binary.write_text("stub")
-            output = Mock(returncode=0, stdout="[i] Adspower program is not running")
+            output = Mock(returncode=0, stdout="[i] Adspower program is not running", stderr="")
             with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
                 runtime, "runtime_home", return_value=Path(directory) / "private"
             ), patch("subprocess.run", return_value=output) as run, patch.dict(
