@@ -41,8 +41,8 @@ def run_once():
     if os.getuid() == 0 or not shutil.which("node") or not shutil.which("npm"):
         raise ContainerAcceptanceError("same_user_node_prerequisites_missing")
     home = Path.home()
-    if home.is_symlink() or not home.is_dir() or home.stat().st_mode & 0o077:
-        raise ContainerAcceptanceError("private_home_unverified")
+    if home.is_symlink() or not home.is_dir() or home.stat().st_uid != os.getuid():
+        raise ContainerAcceptanceError("same_user_home_unverified")
 
     config = {
         "adspower_enabled": True,
