@@ -52,11 +52,11 @@ def _prerequisites():
 
 def _npm(args, timeout):
     # Never forward the AdsPower key, app credentials, or npm auth tokens to the subprocess.
-    env = {
-        key: value for key, value in os.environ.items()
-        if key not in {"ADS_API_KEY", "NPM_TOKEN", "NODE_OPTIONS", "GITHUB_TOKEN", "GH_TOKEN"}
-        and not key.lower().startswith("npm_config_")
-    }
+    # Pass the minimum environment required for public npm downloads.
+    allowed = {"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
+               "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+               "http_proxy", "https_proxy", "no_proxy"}
+    env = {key: value for key, value in os.environ.items() if key in allowed}
     try:
         result = subprocess.run(
             ["npm", *args], capture_output=True, text=True, timeout=timeout,

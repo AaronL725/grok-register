@@ -28,11 +28,10 @@ def _cli(command, timeout=15):
     home = runtime_home()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     home.chmod(0o700)
-    env = {
-        key: value for key, value in os.environ.items()
-        if key not in {"NPM_TOKEN", "NODE_OPTIONS", "GITHUB_TOKEN", "GH_TOKEN"}
-        and not key.lower().startswith("npm_config_")
-    }
+    keep = {"PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+    env = {key: value for key, value in os.environ.items() if key in keep}
+    if os.environ.get("ADS_API_KEY"):
+        env["ADS_API_KEY"] = os.environ["ADS_API_KEY"]
     env["HOME"] = str(home)
     env["XDG_CONFIG_HOME"] = str(home)
     env["XDG_DATA_HOME"] = str(home)

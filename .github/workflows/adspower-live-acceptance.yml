@@ -30,6 +30,9 @@ jobs:
             echo "Configure ADS_API_KEY in the adspower-acceptance environment before running" >&2
             exit 1
           fi
+      - name: Install official package without access to account secrets
+        run: npm install -g --no-audit --no-fund --ignore-scripts adspower-browser@latest >/dev/null
+
       - name: Start vendor runtime and verify read-only account directory
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
@@ -45,8 +48,6 @@ jobs:
           trap cleanup EXIT
 
           # This workflow is opt-in and runs only on an ephemeral GitHub runner.
-          npm install -g --no-audit --no-fund --ignore-scripts adspower-browser@latest \
-            >"$log_dir/install.log" 2>&1
           ads start >"$log_dir/start.log" 2>&1
           ads status >"$log_dir/status.log" 2>&1
           ads get-browser-list '{"page":1,"limit":50}' >"$log_dir/list.log" 2>&1
