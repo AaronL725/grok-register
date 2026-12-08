@@ -138,6 +138,28 @@ def verify(port, key, request_fn=_profile_catalog, pause=time.sleep):
     return controls
 
 
+
+def verify_official_cli_catalog(filename):
+    """Check the official CLI's data-only catalog output; emit no profile data."""
+    try:
+        raw = Path(filename).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        raise AcceptanceError("cli_catalog_missing") from None
+    if len(raw) > _MAX_BYTES:
+        raise AcceptanceError("cli_catalog_too_large")
+    decoder = json.JSONDecoder()
+    for offset, character in enumerate(raw):
+        if character != "{":
+            continue
+        try:
+            payload, _ = decoder.raw_decode(raw[offset:])
+        except ValueError:
+            continue
+        if isinstance(payload, dict) and isinstance(payload.get("list"), list):
+            return
+    raise AcceptanceError("cli_catalog_invalid_response")
+
+
 def classify_start_log(filename):
     """Return a fixed label; do not expose any part of vendor log text."""
     try:
@@ -159,9 +181,19 @@ def main():
     commands.add_parser("verify")
     error = commands.add_parser("classify")
     error.add_argument("filename")
+    official = commands.add_parser("verify-cli-catalog")
+    official.add_argument("filename")
     args = parser.parse_args()
     if args.command == "classify":
         print("AdsPower CLI diagnostics: " + classify_start_log(args.filename))
+        return 0
+    if args.command == "verify-cli-catalog":
+        try:
+            verify_official_cli_catalog(args.filename)
+        except AcceptanceError as exc:
+            print("Official CLI catalog: FAILED (" + str(exc) + ")")
+            return 1
+        print("Official CLI catalog: PASS (structured read-only response; private contents suppressed)")
         return 0
     try:
         port = int(os.environ.get("ADS_ACCEPTANCE_PORT", "50327"))
