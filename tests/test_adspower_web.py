@@ -47,6 +47,41 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         load.assert_not_called()
 
+    def test_installer_rejects_nonlocal_client(self):
+        response = self.client.get("/api/adspower/install-preview")
+        self.assertEqual(response.status_code, 403)
+
+    def test_installer_requires_enabled_feature(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)
+        ), patch("adspower_installer.preview_latest") as preview:
+            response = self.client.get("/api/adspower/install-preview")
+        self.assertEqual(response.status_code, 409)
+        preview.assert_not_called()
+
+    def test_installer_requires_confirmation(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_installer.install_confirmed") as install:
+            response = self.client.post("/api/adspower/install", json={
+                "version": "2.1.7", "confirm": False,
+            })
+        self.assertEqual(response.status_code, 400)
+        install.assert_not_called()
+
+    def test_confirmed_install_delegates_to_independent_installer(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_installer.install_confirmed", return_value={
+            "installed": True, "version": "2.1.7",
+        }) as install:
+            response = self.client.post("/api/adspower/install", json={
+                "version": "2.1.7", "confirm": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["version"], "2.1.7")
+        install.assert_called_once_with("2.1.7")
+
     def test_failed_config_save_restores_previous_settings(self):
         previous = dict(DEFAULT_CONFIG)
         with patch.dict(server.engine.config, previous, clear=True), patch.dict(

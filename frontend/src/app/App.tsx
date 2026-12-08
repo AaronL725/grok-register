@@ -224,7 +224,10 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
   </div>
 }
 
+type AdsPowerInstallPreview = { version: string; installed_version: string | null }
+
 type AdsPowerDiagnostic = {
+  managed_version?: string | null
   status: 'disabled' | 'missing_dependency' | 'missing_credentials' | 'unverified'
   cli_present: boolean | null
   credentials_present: boolean | null
@@ -237,6 +240,9 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
   const [checking, setChecking] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [preview, setPreview] = useState<AdsPowerInstallPreview | null>(null)
+  const [installationError, setInstallationError] = useState('')
+  const [installing, setInstalling] = useState(false)
   const zh = language === 'zh'
   const labels = {
     disabled: zh ? '未启用' : 'Disabled',
@@ -256,6 +262,29 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       setChecking(false)
     }
   }
+  useEffect(() => {
+    if (!enabled || disabled) return
+    let cancelled = false
+    void api<AdsPowerInstallPreview>('/api/adspower/install-preview')
+      .then(data => { if (!cancelled) { setPreview(data); setInstallationError('') } })
+      .catch(error => { if (!cancelled) setInstallationError(errorMessage(error)) })
+    return () => { cancelled = true }
+  }, [enabled, disabled])
+
+  const install = async () => {
+    if (!preview || installing) return
+    setInstalling(true)
+    setInstallationError('')
+    try {
+      await post('/api/adspower/install', { version: preview.version, confirm: true })
+      await refresh()
+      setPreview({ ...preview, installed_version: preview.version })
+    } catch (error) {
+      setInstallationError(errorMessage(error))
+    } finally {
+      setInstalling(false)
+    }
+  }
   const presence = (value: boolean | null) => value === null
     ? (zh ? '未检查' : 'Not checked')
     : value ? (zh ? '存在' : 'Present') : (zh ? '缺失' : 'Missing')
@@ -263,7 +292,17 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
     <p className="muted">{!enabled ? labels.disabled : failed
       ? (zh ? '诊断请求失败' : 'Diagnostic request failed')
       : result ? labels[result.status] : (zh ? '尚未检查；请先保存配置' : 'Not checked; save configuration first')}</p>
-    {enabled && result && <p className="muted">CLI: {presence(result.cli_present)} · ADS_API_KEY: {presence(result.credentials_present)} · {result.checked_at}</p>}
+    {enabled && result && <p className="muted">CLI: {presence(result.cli_present)} · ADS_API_KEY: {presence(result.credentials_present)} · {result.checked_at}
+      {result.managed_version ? ' · v' + result.managed_version : ''}</p>}
+    {enabled && preview && preview.installed_version !== preview.version && !disabled && <div className="config-field">
+      <p>{zh ? '检测到官方最新版' : 'Latest official release'}: {preview.version}</p>
+      <p className="muted">{zh ? '确认后将下载并安装至服务端专用用户目录；不会启动浏览器。' : 'Confirmation installs into a dedicated server-side user directory without launching a browser.'}</p>
+      <button className="button button-quiet" type="button" disabled={installing}
+        onClick={() => void install()}>{installing ? (zh ? '安装中…' : 'Installing…') : (zh ? '确认安装 AdsPower CLI ' : 'Confirm installation of AdsPower CLI ') + preview.version}</button>
+    </div>}
+    {enabled && preview && preview.installed_version === preview.version && <p className="muted">
+      {zh ? '已安装 CLI ' : 'CLI installed: '}{preview.version}{zh ? '；尚未验证运行时连接。' : '; runtime connectivity is unverified.'}</p>}
+    {enabled && installationError && <p className="validation-error">{installationError}</p>}
     <div className="toolbar-actions">
       <button className="button button-quiet" type="button" disabled={!enabled || disabled || checking}
         onClick={() => void refresh()}>{checking ? (zh ? '检查中' : 'Checking') : (zh ? '刷新本地诊断' : 'Refresh local diagnostics')}</button>

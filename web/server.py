@@ -295,6 +295,49 @@ def adspower_diagnostics(request: Request):
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
+def _require_local_installer(request: Request, write=False) -> None:
+    """Installation is never available through a public/reverse-proxied WebUI."""
+    _require_local_origin(request)
+    if (request.url.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or request.client is None
+            or request.client.host not in {"127.0.0.1", "::1"}):
+        raise HTTPException(status_code=403, detail="只能通过服务器本机 WebUI 安装")
+    if write and request.headers.get("origin") != (
+            f"{request.url.scheme}://{request.url.netloc}"):
+        raise HTTPException(status_code=403, detail="安装必须由同源页面确认")
+
+
+@app.get("/api/adspower/install-preview")
+def adspower_install_preview(request: Request):
+    _require_local_installer(request)
+    if not _load_config_if_idle().get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    from adspower_installer import InstallError, preview_latest
+
+    try:
+        result = preview_latest()
+    except InstallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/install")
+async def adspower_install(request: Request):
+    _require_local_installer(request, write=True)
+    body = await request.json()
+    if not isinstance(body, dict) or body.get("confirm") is not True or type(body.get("version")) is not str:
+        raise HTTPException(status_code=400, detail="需要确认安装的官方最新版本")
+    if not _load_config_if_idle().get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    from adspower_installer import InstallError, install_confirmed
+
+    try:
+        result = await run_in_threadpool(install_confirmed, body["version"])
+    except InstallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.put("/api/config")
 async def put_config(request: Request):
     _require_local_origin(request)
