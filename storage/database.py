@@ -11,7 +11,7 @@ import sqlite3
 from filelock import FileLock
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _MIGRATIONS = {
     1: (
@@ -141,6 +141,14 @@ _MIGRATIONS = {
             UNIQUE (job_id, account_id)
         )""",
         "CREATE INDEX idx_job_accounts_account_id ON job_accounts(account_id)",
+    ),
+    8: (
+        """CREATE TABLE account_id_sequence (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            last_id INTEGER NOT NULL CHECK (last_id >= 0)
+        )""",
+        """INSERT INTO account_id_sequence (singleton, last_id)
+           SELECT 1, COALESCE(MAX(id), 0) FROM accounts""",
     ),
 }
 
@@ -279,13 +287,21 @@ class Database:
                 )
             return existing["id"], False
 
-        cursor = connection.execute(
+        # Both allocation and insertion are covered by the same write transaction.
+        connection.execute(
+            "UPDATE account_id_sequence SET last_id = last_id + 1 WHERE singleton = 1"
+        )
+        account_id = connection.execute(
+            "SELECT last_id FROM account_id_sequence WHERE singleton = 1"
+        ).fetchone()[0]
+        connection.execute(
             """INSERT INTO accounts (
-                email, password, sso, email_provider, registration_status,
+                id, email, password, sso, email_provider, registration_status,
                 authorization_status, source, profile_json, registration_run_id,
                 created_at, updated_at, last_authenticated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
+                account_id,
                 email,
                 str(record.get("password") or ""),
                 sso,
@@ -300,7 +316,7 @@ class Database:
                 record.get("last_authenticated_at"),
             ),
         )
-        return cursor.lastrowid, True
+        return account_id, True
 
     def insert_account(self, record):
         with self.transaction() as connection:

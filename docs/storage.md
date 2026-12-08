@@ -14,7 +14,7 @@ The storage package uses Python's built-in `sqlite3` module. It enables foreign 
 - `account_tombstones`: one-way hashes that prevent explicitly deleted accounts from being restored by a later legacy import.
 - `job_runs`: reserved for non-registration background jobs.
 
-An account is identified by the case-insensitive email address plus its exact SSO value. A native registration updates the account's latest registration batch and provider metadata when the same identity already exists.
+An account is identified by the case-insensitive email address plus its exact SSO value. Schema version 8 adds a persistent account ID sequence, initialized from the highest existing ID. New account IDs are allocated in the same SQLite transaction as the insert and are not reused after deletion. Existing account IDs and foreign keys remain unchanged. A native registration updates the account's latest registration batch and provider metadata when the same identity already exists.
 
 Registration, authorization, CPA export, and Grok2API local/remote import are separate states. A downstream failure does not change a successfully persisted account's registration status. Legacy accounts and unavailable results remain `unknown`. For new registrations, disabled integrations are recorded as `not_requested`; enabled integrations are recorded as `succeeded`, `failed`, or `warning` as appropriate.
 
@@ -26,7 +26,7 @@ The importer supports:
 - `import_legacy_pending(database, path, email_provider="")` for pending JSONL files.
 - `import_legacy_directory(database, directory, email_provider="")` for incremental directory imports.
 
-Legacy TXT and pending files remain unchanged. Files are read under the same file locks used by the legacy writers. Imports are idempotent and use file size plus nanosecond modification time to skip unchanged sources. The legacy TXT format does not encode its mailbox provider, so imported records keep an empty provider rather than inheriting the currently selected provider.
+Legacy TXT and pending files remain unchanged. Files are read under the same file locks used by the legacy writers. Imports are idempotent and use file size plus nanosecond modification time to skip unchanged sources. Directory scans skip unreadable, invalid UTF-8, or currently locked sources individually, report the failure, and retry them on a later scan without marking them imported. Database errors still propagate. The legacy TXT format does not encode its mailbox provider, so imported records keep an empty provider rather than inheriting the currently selected provider.
 
 The WebUI imports legacy files when the account database is first accessed; the registration engine also scans its output directory before starting a batch. Explicit account deletion writes an identity tombstone, so the same account is not silently reintroduced by a later import. A new native registration can intentionally recreate that identity.
 

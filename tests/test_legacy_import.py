@@ -4,6 +4,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from filelock import FileLock
+import sqlite3
 
 from storage.database import Database
 from storage.legacy_import import import_legacy_accounts, import_legacy_pending, import_legacy_directory
@@ -106,6 +110,41 @@ class LegacyImportTests(unittest.TestCase):
         self.assertEqual(summary.duplicates, 1)
         self.assertEqual(self.database.account_count(), 1)
 
+
+    def test_directory_skips_corrupt_source_and_retries_after_repair(self):
+        root = Path(self.temp_dir.name)
+        bad = root / "accounts-bad.txt"
+        good = root / "accounts-good.txt"
+        bad.write_bytes(b"\xff\n")
+        good.write_text("good@example.com----pw----good\n", encoding="utf-8")
+        errors = []
+
+        result = import_legacy_directory(self.database, root, on_error=errors.append)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(self.database.account_count(), 1)
+        self.assertIn(bad.name, errors[0])
+        self.assertIsNone(self.database.legacy_import_fingerprint(str(bad.resolve())))
+        bad.write_text("fixed@example.com----pw----fixed\n", encoding="utf-8")
+        self.assertEqual(len(import_legacy_directory(self.database, root)), 1)
+        self.assertEqual(self.database.account_count(), 2)
+
+    def test_directory_skips_locked_source_without_waiting(self):
+        root = Path(self.temp_dir.name)
+        source = root / "accounts-locked.txt"
+        source.write_text("locked@example.com----pw----locked\n", encoding="utf-8")
+        errors = []
+        with FileLock(str(source.resolve()) + ".lock"):
+            self.assertEqual(import_legacy_directory(self.database, root, on_error=errors.append), [])
+        self.assertIn("Timeout", errors[0])
+        self.assertEqual(len(import_legacy_directory(self.database, root)), 1)
+
+    def test_directory_does_not_hide_database_errors(self):
+        root = Path(self.temp_dir.name)
+        (root / "accounts.txt").write_text("one@example.com----pw----one\n", encoding="utf-8")
+        with patch.object(self.database, "insert_accounts", side_effect=sqlite3.OperationalError("database error")):
+            with self.assertRaises(sqlite3.OperationalError):
+                import_legacy_directory(self.database, root)
 
     def test_directory_imports_only_changed_files_and_keeps_unknown_provider(self):
         path = Path(self.temp_dir.name) / "accounts-old.txt"
