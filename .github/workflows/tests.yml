@@ -100,6 +100,11 @@ jobs:
           ADS_API_KEY: ci-placeholder-not-a-real-key
         run: docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
 
+      - name: Validate optional same-user AdsPower Compose configuration
+        env:
+          ADS_API_KEY: ci-placeholder-not-a-real-key
+        run: docker compose -f compose.yaml -f compose.adspower-managed.yaml config --quiet
+
       - name: Validate published image override
         run: |
           GROK_REGISTER_IMAGE=ghcr.io/aaronl725/grok-register:1.2.3 \
@@ -107,6 +112,14 @@ jobs:
 
       - name: Build Docker image
         run: docker build --platform linux/amd64 --tag grok-register:local .
+
+      - name: Build optional same-user AdsPower image (without vendor credentials)
+        run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-ci .
+
+      - name: Verify optional image runs as the app user with Node/npm
+        run: |
+          docker run --rm --entrypoint /bin/sh grok-register:adspower-ci -ec \
+            'test "$(id -u)" = "10001" && node --version && npm --version && test -w /home/app/.local/share/grok-register'
 
       - name: Smoke test WebUI and persistent volumes
         run: |
