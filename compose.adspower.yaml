@@ -1,4 +1,7 @@
-# Optional research-only AdsPower CLI sidecar.
+# Legacy research-only AdsPower CLI sidecar; not the recommended secure path.
+# Its separate UID/PID namespace cannot pass the application's managed CLI
+# process attestation, and upstream standalone Local API lacks enforced per-call
+# Bearer authentication. Prefer compose.adspower-managed.yaml on a trusted VPS.
 # The management API shares loopback with the app; port 50325 is not published.
 services:
   app:
