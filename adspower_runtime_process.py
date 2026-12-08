@@ -3,6 +3,7 @@
 Only the official CLI can manage the vendor child process. This module does
 not operate browser profiles, install kernels, or integrate registration.
 """
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -337,14 +338,16 @@ def _cli_browser_ws(output):
     return address
 
 
-def smoke_owned_page_via_managed_cli(profile_id, config):
-    """Manually launch exactly one selected profile and test a self-authored page.
+@contextmanager
+def temporary_managed_browser(profile_id, config):
+    """Yield a real DrissionPage Chromium connected to one selected owned profile.
 
-    This is deliberately disconnected from registration and third-party sites.
-    It uses only official vendor CLI commands in the already-verified private
-    runtime, and always attempts to close the profile it opened.
+    This reusable Python adapter is restricted to an explicitly enabled, verified
+    private CLI and closes its launched browser when the caller exits the scope.
+    Caller code controls its own authorized page actions. The WebUI exposes
+    only the fixed owned-page smoke, not arbitrary navigation or CDP secrets.
     """
-    from adspower_runtime import RuntimeErrorLocal, scheduler, selected_profile_ids
+    from adspower_runtime import scheduler, selected_profile_ids
 
     if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_owned_page"):
         raise ProcessError("browser_test_disabled")
@@ -359,7 +362,6 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                 raise ProcessError("profile_already_open")
             if active != "Inactive":
                 raise ProcessError("browser_status_unverified")
-
             launched = False
             try:
                 launched = True
@@ -372,40 +374,47 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                 try:
                     from DrissionPage import Chromium
                     browser = Chromium(address)
-                    tab = browser.new_tab()
-                    try:
-                        tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
-                                "<h1>Authorized%20Test</h1>")
-                        if "Authorized Test" not in tab.html:
-                            raise ProcessError("browser_page_unverified")
-                    finally:
-                        tab.close()
-                except ProcessError:
-                    raise
                 except Exception as exc:
                     raise ProcessError("browser_page_unverified") from exc
-                return {
-                    "ok": True, "profile_id": profile_id,
-                    "page": "self_authored_data_url",
-                    "access_model": "managed_cli_local_process",
-                    "authenticated": None,
-                }
+                yield browser
             finally:
                 if launched:
                     try:
                         _cli("close-browser", args=(profile_id,), timeout=40)
-                        closed = False
                         for attempt in range(5):
                             state = _last_cli_object_with(
                                 _cli("get-browser-active", args=(profile_id,), timeout=25),
                                 "status",
                             ).get("status")
                             if state == "Inactive":
-                                closed = True
                                 break
                             if attempt != 4:
                                 time.sleep(0.4)
-                        if not closed:
+                        else:
                             raise ProcessError("browser_cleanup_failed")
                     except ProcessError as exc:
                         raise ProcessError("browser_cleanup_failed") from exc
+
+
+def smoke_owned_page_via_managed_cli(profile_id, config):
+    """Run a self-authored data-page smoke through the reusable browser adapter."""
+    with temporary_managed_browser(profile_id, config) as browser:
+        try:
+            tab = browser.new_tab()
+            try:
+                tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
+                        "<h1>Authorized%20Test</h1>")
+                if "Authorized Test" not in tab.html:
+                    raise ProcessError("browser_page_unverified")
+            finally:
+                tab.close()
+        except ProcessError:
+            raise
+        except Exception as exc:
+            raise ProcessError("browser_page_unverified") from exc
+    return {
+        "ok": True, "profile_id": profile_id,
+        "page": "self_authored_data_url",
+        "access_model": "managed_cli_local_process",
+        "authenticated": None,
+    }
