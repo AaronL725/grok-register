@@ -72,12 +72,21 @@ class WebControlPlaneTests(unittest.TestCase):
             time.sleep(0.01)
         self.fail("web job did not finish")
 
-    def test_index_and_health(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("/proxy-pool.js", response.text)
-        self.assertIn("/proxy-pool.css", response.text)
-        self.assertEqual(self.client.get("/health").json(), {"ok": True})
+    def test_missing_frontend_build_does_not_disable_backend(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            self.server, "FRONTEND_DIST", Path(directory)
+        ):
+            response = self.client.get("/")
+            self.assertEqual(response.status_code, 503)
+            self.assertIn("npm run build", response.text)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(self.client.get("/health").json(), {"ok": True})
+            self.assertEqual(self.client.get("/api/status").status_code, 200)
+
+    def test_removed_static_ui_routes_are_not_served(self):
+        for path in ("/proxy-pool.js", "/proxy-pool.css", "/outlook-mailbox.js"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_react_build_and_hashed_assets_are_served_when_present(self):
         with tempfile.TemporaryDirectory() as directory:

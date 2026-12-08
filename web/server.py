@@ -11,19 +11,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import grok_register_ttk as engine
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEX_HTML = Path(__file__).resolve().parent / "index.html"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 FRONTEND_ASSETS = FRONTEND_DIST / "assets"
-PROXY_POOL_JS = Path(__file__).resolve().parent / "proxy-pool.js"
-PROXY_POOL_CSS = Path(__file__).resolve().parent / "proxy-pool.css"
-OUTLOOK_MAILBOX_JS = Path(__file__).resolve().parent / "outlook-mailbox.js"
 LOG_LIMIT = 2000
 
 app = FastAPI(title="grok-register WebUI", version="1.2")
@@ -202,14 +198,16 @@ def index():
     if react_index.is_file():
         return FileResponse(react_index, headers={"Cache-Control": "no-store"})
 
-    html = INDEX_HTML.read_text(encoding="utf-8")
-    if PROXY_POOL_CSS.is_file():
-        html = html.replace("</head>", '<link rel="stylesheet" href="/proxy-pool.css">\n</head>', 1)
-    if PROXY_POOL_JS.is_file():
-        html = html.replace("</body>", '<script src="/proxy-pool.js"></script>\n</body>', 1)
-    if OUTLOOK_MAILBOX_JS.is_file():
-        html = html.replace("</body>", '<script src="/outlook-mailbox.js"></script>\n</body>', 1)
-    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+    return PlainTextResponse(
+        "WebUI 尚未构建 / WebUI has not been built.\n"
+        "请在项目根目录执行 / Run from the project root:\n\n"
+        "cd frontend\n"
+        "npm install\n"
+        "npm run build\n\n"
+        "完成后刷新页面 / Refresh this page after the build.\n",
+        status_code=503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/assets/{asset_name}", include_in_schema=False)
@@ -223,21 +221,6 @@ def frontend_asset(asset_name: str):
         asset,
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
-
-
-@app.get("/proxy-pool.js", include_in_schema=False)
-def proxy_pool_js():
-    return FileResponse(PROXY_POOL_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
-
-
-@app.get("/proxy-pool.css", include_in_schema=False)
-def proxy_pool_css():
-    return FileResponse(PROXY_POOL_CSS, media_type="text/css", headers={"Cache-Control": "no-store"})
-
-
-@app.get("/outlook-mailbox.js", include_in_schema=False)
-def outlook_mailbox_js():
-    return FileResponse(OUTLOOK_MAILBOX_JS, media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 @app.middleware("http")
