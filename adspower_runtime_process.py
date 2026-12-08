@@ -1,8 +1,9 @@
-"""Explicit CLI lifecycle controls in a dedicated private runtime home.
+"""Private, explicit AdsPower CLI lifecycle, Chrome kernel and browser controls.
 
-Only the official CLI can manage the vendor child process. This module does
-not operate browser profiles, install kernels, or integrate registration.
+Vendor CLI owns browser launches; this module checks local process ownership
+and loopback CDP endpoints. No registration workflows are integrated.
 """
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -178,16 +179,19 @@ def start_confirmed():
 
 def stop_confirmed():
     with _lifecycle_lock:
-        before = status()
-        if before["status"] != "running":
-            if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
-                raise ProcessError("runtime_not_running")
-        else:
-            _cli("stop", timeout=30)
-        after = status()
-        if after["status"] != "stopped" or _owned_vendor_pid() is not None:
-            raise ProcessError("runtime_stop_unverified")
-        return after
+        from adspower_sessions import prevent_cli_stop_with_open_profiles
+        with prevent_cli_stop_with_open_profiles():
+            before = status()
+            if before["status"] != "running":
+                if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
+                    raise ProcessError("runtime_not_running")
+            else:
+                _cli("stop", timeout=30)
+            after = status()
+            if after["status"] != "stopped" or _owned_vendor_pid() is not None:
+                raise ProcessError("runtime_stop_unverified")
+            return after
+
 
 def _verified_managed_cli():
     """Require this service user's isolated official CLI runtime, not any port.
@@ -334,14 +338,16 @@ def _cli_browser_ws(output):
     return address
 
 
-def smoke_owned_page_via_managed_cli(profile_id, config):
-    """Manually launch exactly one selected profile and test a self-authored page.
+@contextmanager
+def temporary_managed_browser(profile_id, config):
+    """Yield a real DrissionPage Chromium connected to one selected owned profile.
 
-    This is deliberately disconnected from registration and third-party sites.
-    It uses only official vendor CLI commands in the already-verified private
-    runtime, and always attempts to close the profile it opened.
+    This reusable Python adapter is restricted to an explicitly enabled, verified
+    private CLI and closes its launched browser when the caller exits the scope.
+    Caller code controls its own authorized page actions. The WebUI exposes
+    only the fixed owned-page smoke, not arbitrary navigation or CDP secrets.
     """
-    from adspower_runtime import RuntimeErrorLocal, scheduler, selected_profile_ids
+    from adspower_runtime import scheduler, selected_profile_ids
 
     if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_owned_page"):
         raise ProcessError("browser_test_disabled")
@@ -356,7 +362,6 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                 raise ProcessError("profile_already_open")
             if active != "Inactive":
                 raise ProcessError("browser_status_unverified")
-
             launched = False
             try:
                 launched = True
@@ -369,27 +374,47 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                 try:
                     from DrissionPage import Chromium
                     browser = Chromium(address)
-                    tab = browser.new_tab()
-                    try:
-                        tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
-                                "<h1>Authorized%20Test</h1>")
-                        if "Authorized Test" not in tab.html:
-                            raise ProcessError("browser_page_unverified")
-                    finally:
-                        tab.close()
-                except ProcessError:
-                    raise
                 except Exception as exc:
                     raise ProcessError("browser_page_unverified") from exc
-                return {
-                    "ok": True, "profile_id": profile_id,
-                    "page": "self_authored_data_url",
-                    "access_model": "managed_cli_local_process",
-                    "authenticated": None,
-                }
+                yield browser
             finally:
                 if launched:
                     try:
                         _cli("close-browser", args=(profile_id,), timeout=40)
+                        for attempt in range(5):
+                            state = _last_cli_object_with(
+                                _cli("get-browser-active", args=(profile_id,), timeout=25),
+                                "status",
+                            ).get("status")
+                            if state == "Inactive":
+                                break
+                            if attempt != 4:
+                                time.sleep(0.4)
+                        else:
+                            raise ProcessError("browser_cleanup_failed")
                     except ProcessError as exc:
                         raise ProcessError("browser_cleanup_failed") from exc
+
+
+def smoke_owned_page_via_managed_cli(profile_id, config):
+    """Run a self-authored data-page smoke through the reusable browser adapter."""
+    with temporary_managed_browser(profile_id, config) as browser:
+        try:
+            tab = browser.new_tab()
+            try:
+                tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
+                        "<h1>Authorized%20Test</h1>")
+                if "Authorized Test" not in tab.html:
+                    raise ProcessError("browser_page_unverified")
+            finally:
+                tab.close()
+        except ProcessError:
+            raise
+        except Exception as exc:
+            raise ProcessError("browser_page_unverified") from exc
+    return {
+        "ok": True, "profile_id": profile_id,
+        "page": "self_authored_data_url",
+        "access_model": "managed_cli_local_process",
+        "authenticated": None,
+    }

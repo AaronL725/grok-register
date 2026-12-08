@@ -28,6 +28,8 @@ DEFAULT_CONFIG = {
     "adspower_enabled": False,
     "adspower_managed_cli_readonly": False,
     "adspower_managed_cli_owned_page": False,
+    "adspower_managed_cli_sessions": False,
+    "adspower_active_limit": 1,
     "adspower_kernel_version": "",
     "adspower_profile_limit": 1,
     "adspower_account_quota": None,
@@ -139,13 +141,16 @@ def validate_config_structure(raw):
         "proxy_pool_probe_dual_stack", "proxy_pool_persist_health",
         "proxy_pool_subscription_public_only", "proxy_pool_preflight_enabled",
         "adspower_enabled", "adspower_managed_cli_readonly",
-        "adspower_managed_cli_owned_page",
+        "adspower_managed_cli_owned_page", "adspower_managed_cli_sessions",
     )
     for key in bool_keys:
         cfg[key] = _require_bool(cfg, key)
     # Match the integer range that the JSON-based WebUI can represent exactly.
     max_safe_integer = 2**53 - 1
     limit = _require_int(cfg, "adspower_profile_limit", 1, max_safe_integer)
+    active_limit = _require_int(cfg, "adspower_active_limit", 1, max_safe_integer)
+    if active_limit > limit:
+        raise ConfigError("adspower_active_limit 不能超过 adspower_profile_limit")
     if cfg["adspower_account_quota"] is not None:
         quota = _require_int(cfg, "adspower_account_quota", 1, max_safe_integer)
         if limit > quota:

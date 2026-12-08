@@ -124,3 +124,17 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 手动 GitHub Actions 也新增 `run_owned_browser_smoke`（默认 false）、`download_kernel` 和 `kernel_version` 输入。要让 Actions 实际操作**一个已有的个人测试环境**，先通过 GitHub Settings → Environments → `adspower-acceptance` → Environment secrets，私下设置 `ADS_ACCEPTANCE_PROFILE_ID`（与 `ADS_API_KEY` 同级）；然后在默认分支 Actions 中勾选 `authorized` 和 `run_owned_browser_smoke`，必要时勾选内核安装并填写版本。工作流通过官方 CLI 启动该环境、用 Playwright 连接本机 CDP 验证 `data:` 页面，并主动关闭；不上传环境列表、CDP 地址、Key 或网页内容。内核安装及首次启动在临时 GitHub Runner 上可能较慢，且每次新运行的内核缓存不一定保留。
 
 **验收区分**：`Owned browser/CDP smoke: PASS` 才能证明此次 Linux Runner 的指定环境实际启动并连接页面。HTTP Local API 逐请求鉴权仍由原有独立安全检查判断；其失败可能使整项工作流显示红色，不能抹掉已打印的浏览器验收结果，也不能据此宣称供应商 API 已修复。此功能仅适用于自有测试页，不会将 AdsPower 接入第三方平台注册、规避网站风控或环境轮换。新的代码通过 CI 只能证明代码行为，**不代表真实内核和 CDP 已经被实际验证**。
+
+
+## 本机环境会话管理（可选，独立于注册）
+
+从 2026-12-09 起，可通过本机 WebUI 对**已手动选定、已经存在**的 AdsPower 环境进行持续启停，不再只有一次性自有页面冒烟测试。启用 `adspower_enabled` 和 `adspower_managed_cli_sessions`，在 `adspower_profile_ids` 中填写允许操作的环境 ID，并设置 `adspower_active_limit`（默认 1，不得高于 `adspower_profile_limit`）。保存后，启动项目专用 CLI，点击「刷新会话」，即可人工逐个「启动此环境」或「关闭此环境」。
+
+该管理器使用官方 `get-browser-active` / `open-browser` / `close-browser`，启动时验证本机的 CLI 进程、同一用户、隔离目录与启动凭证匹配，并验证返回的 CDP 地址仅在回环地址上。它维护 `~/.local/share/grok-register/adspower-runtime/managed-profiles.json`（权限 0600），只会关闭由**本项目明确启动**的环境，不接管已被其他程序打开的环境，也不会把 CDP WebSocket、密钥或浏览器内容返回前端。状态文件使用原子更新，跨 WebUI Worker 的操作使用本机文件锁串行化；运行时 PID 变化时，只会在旧记录中所有环境均被核实关闭后重新建立归属。CLI 运行时停止前，必须先关闭本项目启动的环境。此操作为真实浏览器进程的启动和关闭，可能消耗会员资源。
+
+**安全边界：**官方独立 CLI 的原始 HTTP Local API 在 [Actions #48116392058](https://github.com/AaronL725/grok-register/actions/runs/48116392058) 中对无 Key/假 Key 请求同样返回成功，项目**未**绕过或关闭原有的严格逐请求认证检查。本功能仅信任同机验证过的私有 CLI 子进程，且 WebUI 的写入口限于本机同源请求；不能把供应商 Local API 或 CDP 端口暴露到公网或其他不可信进程。该模式不会自动分配到注册 Worker，不会自动轮换环境，也不执行第三方网站操作。已证明实际 Chrome 157/CDP 自有页面操作可行，但此新「持续会话」路径需要后续在目标机器上进行独立的 UI 实机操作验证。
+
+
+### 供本机 Python 程序复用的受控浏览器上下文
+
+项目还提供 `adspower_runtime_process.temporary_managed_browser(profile_id, config)` 上下文管理器。它在已验证的私有 CLI 中打开一个已保存环境，向调用者提供真实的 `DrissionPage.Chromium` 对象，并在退出上下文时关闭该环境、检查 `Inactive`。调用者须自行限制页面操作范围和权限；上下文运行期间会独占项目 CLI 的本机生命周期锁。WebUI 仍只提供明确的自有页面测试，不提供任意目标站点自动化。此 Python API 与长期手动开启的环境是互斥的：它不会接管一个已经打开的环境。

@@ -348,7 +348,8 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(result["access_model"], "managed_cli_local_process")
         self.assertIsNone(result["authenticated"])
         self.assertEqual([c[0] for c in commands],
-                         ["get-browser-active", "open-browser", "close-browser"])
+                         ["get-browser-active", "open-browser", "close-browser",
+                          "get-browser-active"])
         self.assertEqual(json.loads(commands[1][1][0])["headless"], "1")
         self.assertEqual(commands[1][1][0].find("example1") >= 0, True)
         tab.close.assert_called_once()
@@ -398,7 +399,8 @@ class ProcessTests(unittest.TestCase):
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime.smoke_owned_page_via_managed_cli("example1", config)
         self.assertEqual(exc.exception.status, "invalid_debug_address")
-        self.assertEqual(commands, ["get-browser-active", "open-browser", "close-browser"])
+        self.assertEqual(commands, ["get-browser-active", "open-browser",
+                                    "close-browser", "get-browser-active"])
 
     def test_managed_cli_fails_closed_if_cleanup_cannot_be_confirmed(self):
         config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
@@ -443,6 +445,35 @@ class ProcessTests(unittest.TestCase):
                 runtime.install_chrome_kernel_confirmed("bad")
         self.assertEqual(exc.exception.status, "invalid_kernel_version")
         verified.assert_not_called()
+
+
+
+    def test_scoped_managed_browser_exposes_real_client_and_closes_on_caller_error(self):
+        commands = []
+        def fake_cli(command, timeout=15, args=()):
+            commands.append(command)
+            if command == "get-browser-active":
+                return '{"status":"Inactive"}'
+            if command == "open-browser":
+                return '{"ws":{"puppeteer":"ws://127.0.0.1:63000/devtools/browser/abcd"}}'
+            if command == "close-browser":
+                return "Done"
+            raise AssertionError(command)
+        browser = Mock()
+        config = {"adspower_enabled": True,
+                  "adspower_managed_cli_owned_page": True,
+                  "adspower_profile_ids": "test1"}
+        with patch.object(runtime, "_verified_managed_cli", return_value=50327), patch.object(
+            runtime, "_cli", side_effect=fake_cli
+        ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(
+            Chromium=Mock(return_value=browser)
+        )}):
+            with self.assertRaisesRegex(ValueError, "caller-error"):
+                with runtime.temporary_managed_browser("test1", config) as client:
+                    self.assertIs(client, browser)
+                    raise ValueError("caller-error")
+        self.assertEqual(commands, ["get-browser-active", "open-browser",
+                                    "close-browser", "get-browser-active"])
 
 
 

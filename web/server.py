@@ -392,8 +392,10 @@ async def adspower_cli_lifecycle(request: Request):
 async def adspower_install_kernel(request: Request):
     _require_local_installer(request, write=True)
     cfg = _load_config_if_idle()
-    if not cfg.get("adspower_enabled") or not cfg.get("adspower_managed_cli_owned_page"):
-        raise HTTPException(status_code=409, detail="自有页面测试未启用")
+    if (not cfg.get("adspower_enabled")
+            or not (cfg.get("adspower_managed_cli_owned_page")
+                    or cfg.get("adspower_managed_cli_sessions"))):
+        raise HTTPException(status_code=409, detail="浏览器管理或自有页面测试未启用")
     payload = await request.json()
     if (not isinstance(payload, dict)
             or payload.get("confirm") is not True
@@ -437,6 +439,37 @@ async def adspower_profiles(request: Request, page: int = Query(default=1, ge=1,
     except (RuntimeErrorLocal, ProcessError) as exc:
         raise HTTPException(status_code=503, detail=exc.status) from exc
     result["selected"] = selected_profile_ids(cfg)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/adspower/sessions")
+async def adspower_sessions_list(request: Request):
+    cfg = _require_adspower_enabled(request)
+    from adspower_runtime_process import ProcessError
+    from adspower_sessions import SessionError, list_managed_sessions
+    try:
+        result = await run_in_threadpool(list_managed_sessions, cfg)
+    except (SessionError, ProcessError) as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/sessions")
+async def adspower_sessions_action(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    payload = await request.json()
+    if (not isinstance(payload, dict) or payload.get("confirm") is not True
+            or payload.get("action") not in ("start", "stop")
+            or type(payload.get("profile_id")) is not str):
+        raise HTTPException(status_code=400, detail="必须确认要启动或关闭的已有浏览器环境")
+    from adspower_runtime_process import ProcessError
+    from adspower_sessions import SessionError, start_managed_profile, stop_managed_profile
+    try:
+        handler = start_managed_profile if payload["action"] == "start" else stop_managed_profile
+        result = await run_in_threadpool(handler, payload["profile_id"], cfg)
+    except (SessionError, ProcessError) as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
