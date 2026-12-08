@@ -90,3 +90,9 @@ PR #136 的实机报告验证了失败启动清理、不可达时的认证未知
 项目现在在返回环境目录或执行人工选择的自有页面测试前，通过相同的只读回环接口检查缺失凭证和错误凭证均被明确拒绝，并检查正确凭证的有效响应。若接口接受任一无效凭证，或者拒绝原因无法确认，项目拒绝继续操作；负向响应不返回给网页、不记录原始数据。检查遵循已有每秒一次限流。此措施仅验证本地接口的认证行为，不证明云端认证或会员授权，也不能替代官方服务自身的访问控制。不要将管理接口暴露到互联网；若校验不生效，应通过官方支持的设置处理，不使用未公开启动参数、内部接口或客户端凭证绕过校验。
 
 报告中的浏览器内核来自既有 App 安装，独立内核安装仍未完成；不能将此标为完整 Linux 验收。本次不扩展平台支持、自动环境管理、第三方注册或供应商内部认证逻辑。
+
+## GitHub Actions 实机结果与独立 CLI 安全校验限制（2026-12-09）
+
+[Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) 在 GitHub-hosted Ubuntu 24.04 / Node.js 22 上成功安装并启动官方 `adspower-browser@2.1.7`。但只读环境目录接口在不发送 Authorization 请求头时仍返回成功，因此检查在第一项负向对照处以 `authentication_not_enforced` 拒绝继续；未执行随机错误 Key 和正确 Key 的后续对照，也未验证浏览器内核或完整浏览器连接。不能据此声称云端认证通过、Key 无效或整个 AdsPower 扩展已经验收成功。
+
+AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)确认安全校验是独立开关，位于「自动化 → API → 安全校验」。其[2025-09-26 更新日志](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26)说明旧账号曾默认关闭、新账号默认开启。与此同时，[官方独立 CLI 源码](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts)和公开命令文档没有列出开启独立 Runtime 安全校验的正式选项；独立 CLI 不共享桌面 App 的本地运行目录。**不能假设切换桌面端设置即可修复独立 CLI，也不能为通过检查而关闭项目的安全验证。** 已在 [Issue #138](https://github.com/AaronL725/grok-register/issues/138) 汇总证据和提交供应商所需回答的问题。取得官方支持的独立 Runtime 安全配置后，才重新执行手动只读验收。
