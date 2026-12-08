@@ -56,14 +56,19 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
 
 <table width="100%">
   <tr>
-    <td width="100%" align="center" valign="middle">
+    <td width="50%" align="center" valign="middle">
       <a href="https://www.ipwo.net/?ref=githubgrokregister">
         <img alt="IPWO Residential Proxies" src="./assets/ipwo-banner.png" width="100%" />
       </a>
     </td>
+    <td width="50%" align="center" valign="middle">
+      <a href="https://www.adspower.net/share/ZD0o6F">
+        <img alt="AdsPower Antidetect Browser" src="./assets/adspower-banner.png" width="100%" />
+      </a>
+    </td>
   </tr>
   <tr>
-    <td width="100%" valign="top">
+    <td width="50%" valign="top">
       <p><sub>Need reliable residential IPs? Try <a href="https://www.ipwo.net/?ref=githubgrokregister">IPWO</a> residential proxies.</sub></p>
       <p><sub>
         Coverage across 195+ countries and regions<br>
@@ -73,9 +78,16 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
         Suitable for automated registration, account management, data collection, and cross-border business scenarios. Flexible integration with browser automation tools and proxy pools. Free trial available. Use discount code: <strong><code>0205</code></strong> to get 10% off.
       </sub></p>
     </td>
+    <td width="50%" valign="top">
+      <p><sub>AdsPower Antidetect Browser is a secure multi-account management tool trusted by over 10 million users worldwide.</sub></p>
+      <p><sub>Create an independent browser environment for each account and securely manage thousands of accounts on one computer, helping reduce account suspension risks. Suitable for all multi-account and IP isolation scenarios.</sub></p>
+      <p><sub>Register for AdsPower using the link below to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):<br>
+        <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>https://&#8203;www.&#8203;adspower.&#8203;net/&#8203;share/&#8203;ZD0o6F</code></strong></a>
+      </sub></p>
+    </td>
   </tr>
   <tr>
-    <td><sub>For advertising partnerships, contact me: <strong><code>2309501984</code></strong></sub></td>
+    <td colspan="2"><sub>For advertising partnerships, contact me: <strong><code>2309501984</code></strong></sub></td>
   </tr>
 </table>
 
