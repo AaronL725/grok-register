@@ -35,7 +35,8 @@ def _file_guard():
     import fcntl
     home = runtime.runtime_home()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if home.is_symlink() or home.stat().st_mode & 0o077:
+    if (home.is_symlink() or home.stat().st_uid != os.getuid()
+            or home.stat().st_mode & 0o077):
         raise SessionError("managed_session_state_unverified")
     _, lock_path = _paths()
     try:
@@ -53,11 +54,14 @@ def _file_guard():
 def _session_guard():
     """Require ownership of this CLI and serialize its browser actions."""
     with runtime._lifecycle_lock:
-        runtime._verified_managed_cli()
-        pid = runtime._owned_vendor_pid()
-        if pid is None:
-            raise SessionError("runtime_ownership_unverified")
         with _file_guard():
+            # Ownership must be attested AFTER obtaining the cross-worker
+            # lock: a different worker could have stopped/restarted the CLI
+            # while this caller was waiting for the file lease.
+            runtime._verified_managed_cli()
+            pid = runtime._owned_vendor_pid()
+            if pid is None:
+                raise SessionError("runtime_ownership_unverified")
             state_path, _ = _paths()
             yield state_path, pid
 
@@ -165,6 +169,11 @@ def start_managed_profile(profile_id, config):
         if _active(profile_id) != "Inactive":
             raise SessionError("profile_already_open")
 
+        # Persist intent before invoking a vendor command that may time out
+        # after the browser was actually opened. If cleanup fails, this record
+        # is retained so a later stop can safely recover the owned profile.
+        state["profiles"].append(profile_id)
+        _write(path, state)
         launched = False
         try:
             launched = True
@@ -176,8 +185,6 @@ def start_managed_profile(profile_id, config):
             runtime._cli_browser_ws(response)
             if _active(profile_id) != "Active":
                 raise SessionError("browser_status_unverified")
-            state["profiles"].append(profile_id)
-            _write(path, state)
             return {"profile_id": profile_id, "status": "running",
                     "count": len(state["profiles"]),
                     "access_model": "managed_cli_local_process",
@@ -187,7 +194,10 @@ def start_managed_profile(profile_id, config):
                 try:
                     _closed(profile_id)
                 except (runtime.ProcessError, SessionError) as exc:
+                    # Keep the on-disk claim if the profile may still run.
                     raise SessionError("browser_cleanup_failed") from exc
+            state["profiles"].remove(profile_id)
+            _write(path, state)
             raise
 
 
@@ -210,12 +220,22 @@ def stop_managed_profile(profile_id, config):
 
 
 @contextmanager
+def coordinate_cli_lifecycle():
+    """Serialize official CLI start and stop with managed profile leases."""
+    if os.name != "posix" or not Path("/proc").is_dir():
+        yield
+        return
+    with _file_guard():
+        yield
+
+
+@contextmanager
 def prevent_cli_stop_with_open_profiles():
     """Hold the same cross-process lease lock until CLI shutdown finishes."""
     if os.name != "posix" or not Path("/proc").is_dir():
         yield
         return
-    with _file_guard():
+    with coordinate_cli_lifecycle():
         assert_no_managed_profiles()
         yield
 

@@ -154,27 +154,29 @@ def start_confirmed():
     with _lifecycle_lock:
         if not os.environ.get("ADS_API_KEY", "").strip():
             raise ProcessError("missing_credentials")
-        before = status()
-        if before["status"] != "stopped":
-            raise ProcessError("runtime_not_stopped")
-        try:
-            _cli("start", timeout=90)
-        except ProcessError as exc:
-            # The official CLI can exit while its detached Node child remains.
-            # Only clean up a verified child from our isolated runtime HOME.
+        from adspower_sessions import coordinate_cli_lifecycle
+        with coordinate_cli_lifecycle():
+            before = status()
+            if before["status"] != "stopped":
+                raise ProcessError("runtime_not_stopped")
             try:
-                _clean_owned_vendor_child()
-            except ProcessError:
-                raise ProcessError("runtime_cleanup_failed") from exc
-            raise
-        after = status()
-        if after["status"] != "running":
-            try:
-                _clean_owned_vendor_child()
+                _cli("start", timeout=90)
             except ProcessError as exc:
-                raise ProcessError("runtime_cleanup_failed") from exc
-            raise ProcessError("runtime_start_unverified")
-        return after
+                # The official CLI can exit while its detached Node child remains.
+                # Only clean up a verified child from our isolated runtime HOME.
+                try:
+                    _clean_owned_vendor_child()
+                except ProcessError:
+                    raise ProcessError("runtime_cleanup_failed") from exc
+                raise
+            after = status()
+            if after["status"] != "running":
+                try:
+                    _clean_owned_vendor_child()
+                except ProcessError as exc:
+                    raise ProcessError("runtime_cleanup_failed") from exc
+                raise ProcessError("runtime_start_unverified")
+            return after
 
 
 def stop_confirmed():
@@ -340,28 +342,34 @@ def _cli_browser_ws(output):
 
 @contextmanager
 def temporary_managed_browser(profile_id, config):
-    """Yield a real DrissionPage Chromium connected to one selected owned profile.
+    """Lease a selected real Chromium instance for an explicitly authorized task.
 
-    This reusable Python adapter is restricted to an explicitly enabled, verified
-    private CLI and closes its launched browser when the caller exits the scope.
-    Caller code controls its own authorized page actions. The WebUI exposes
-    only the fixed owned-page smoke, not arbitrary navigation or CDP secrets.
+    The cross-process session lock and durable claim cover the entire operation.
+    A crash or a vendor timeout cannot silently discard ownership information.
+    The WebUI still exposes only the self-authored-page smoke, not arbitrary
+    navigation; this Python adapter is for trusted local callers.
     """
     from adspower_runtime import scheduler, selected_profile_ids
+    from adspower_sessions import (
+        _active, _closed, _read, _reconcile, _session_guard, _write,
+    )
 
     if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_owned_page"):
         raise ProcessError("browser_test_disabled")
     with scheduler.reserve(profile_id, selected_profile_ids(config)):
-        with _lifecycle_lock:
-            _verified_managed_cli()
-            active = _last_cli_object_with(
-                _cli("get-browser-active", args=(profile_id,), timeout=25),
-                "status",
-            ).get("status")
-            if active == "Active":
+        with _session_guard() as (path, pid):
+            state = _reconcile(path, _read(path, pid))
+            if profile_id in state["profiles"]:
+                raise ProcessError("profile_already_managed")
+            if len(state["profiles"]) >= config.get("adspower_active_limit", 1):
+                raise ProcessError("managed_profile_capacity_reached")
+            if _active(profile_id) != "Inactive":
                 raise ProcessError("profile_already_open")
-            if active != "Inactive":
-                raise ProcessError("browser_status_unverified")
+
+            # Record ownership BEFORE starting a command that could time out
+            # after successfully opening a real browser.
+            state["profiles"].append(profile_id)
+            _write(path, state)
             launched = False
             try:
                 launched = True
@@ -380,20 +388,12 @@ def temporary_managed_browser(profile_id, config):
             finally:
                 if launched:
                     try:
-                        _cli("close-browser", args=(profile_id,), timeout=40)
-                        for attempt in range(5):
-                            state = _last_cli_object_with(
-                                _cli("get-browser-active", args=(profile_id,), timeout=25),
-                                "status",
-                            ).get("status")
-                            if state == "Inactive":
-                                break
-                            if attempt != 4:
-                                time.sleep(0.4)
-                        else:
-                            raise ProcessError("browser_cleanup_failed")
+                        _closed(profile_id)
                     except ProcessError as exc:
+                        # Never erase a claim while a browser might still run.
                         raise ProcessError("browser_cleanup_failed") from exc
+                state["profiles"].remove(profile_id)
+                _write(path, state)
 
 
 def smoke_owned_page_via_managed_cli(profile_id, config):

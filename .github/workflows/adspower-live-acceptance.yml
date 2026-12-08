@@ -13,6 +13,11 @@ on:
         required: true
         type: boolean
         default: false
+      run_project_sessions:
+        description: "Also verify this project's durable manual profile start/list/close with ONE authorized existing profile"
+        required: true
+        type: boolean
+        default: false
       download_kernel:
         description: "Download the official Chrome kernel before the owned-page smoke (requires version)"
         required: true
@@ -68,6 +73,7 @@ jobs:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
           ADS_ACCEPTANCE_PORT: "50327"
           ADS_ACCEPTANCE_RUN_BROWSER: ${{ inputs.run_owned_browser_smoke }}
+          ADS_ACCEPTANCE_RUN_PROJECT_SESSIONS: ${{ inputs.run_project_sessions }}
           ADS_ACCEPTANCE_PROFILE_ID: ${{ secrets.ADS_ACCEPTANCE_PROFILE_ID }}
           ADS_ACCEPTANCE_DOWNLOAD_KERNEL: ${{ inputs.download_kernel }}
           ADS_ACCEPTANCE_KERNEL_VERSION: ${{ inputs.kernel_version }}
@@ -128,6 +134,15 @@ jobs:
             python scripts/adspower_live_browser.py
           else
             echo "Owned browser/CDP smoke: NOT RUN (explicit opt-in required)"
+          fi
+
+          # The project-owned durable profile manager is verified separately
+          # from both the vendor smoke and the raw HTTP authorization probes.
+          # It opens only the same explicitly selected existing test profile.
+          if [ "${ADS_ACCEPTANCE_RUN_PROJECT_SESSIONS:-false}" = "true" ]; then
+            python scripts/adspower_managed_sessions_ci.py
+          else
+            echo "Project managed sessions: NOT RUN (explicit opt-in required)"
           fi
 
           # A 200/code:0 read without authorization is NOT a successful test.

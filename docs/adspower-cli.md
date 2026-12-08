@@ -138,3 +138,23 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 ### 供本机 Python 程序复用的受控浏览器上下文
 
 项目还提供 `adspower_runtime_process.temporary_managed_browser(profile_id, config)` 上下文管理器。它在已验证的私有 CLI 中打开一个已保存环境，向调用者提供真实的 `DrissionPage.Chromium` 对象，并在退出上下文时关闭该环境、检查 `Inactive`。调用者须自行限制页面操作范围和权限；上下文运行期间会独占项目 CLI 的本机生命周期锁。WebUI 仍只提供明确的自有页面测试，不提供任意目标站点自动化。此 Python API 与长期手动开启的环境是互斥的：它不会接管一个已经打开的环境。
+
+
+### CLI 项目会话的真实验收
+
+手动运行 `AdsPower live runtime acceptance (manual only)` 时，现可额外勾选 **run_project_sessions**。它会在 GitHub 私有 Environment Secrets 指定的同一个授权测试环境上，调用本项目的 `start_managed_profile`、`list_managed_sessions`、`stop_managed_profile`，严格检查进程归属、私有状态记录、实际 Active/Inactive 变化与清理结果。该验收与一次性 `run_owned_browser_smoke` 独立，且不暴露环境 ID、浏览器内容或密钥。使用与官方 npm CLI 相同的二进制与 runtime HOME，但通过测试脚本明确映射全局 npm 安装路径；它不会安装或测试项目的自动安装器。
+
+在真实验收成功之前，不应把长期 WebUI 会话管理标记为“实机验收通过”。即使项目会话验收通过，独立 Runtime 原始 HTTP Local API 的无 Key/假 Key 请求仍必须被严格检查；当前供应商端的未鉴权行为不能由项目冒充已经修复。
+
+项目的短时 `temporary_managed_browser` 上下文与手动会话共用同一个跨进程锁和持久化管理记录。若供应商启动命令超时而关闭失败，会保留本机管理记录，以便管理员在恢复 CLI 后关闭仍然活动的选定环境。该上下文在退出前独占跨进程会话锁，适合短时自有页面任务；不要用于长期任务或假设可在运行期间同时由另一进程操作其他环境。
+
+
+### 通过 SSH 安全访问 VPS 上的本机 WebUI
+
+AdsPower 环境启停是高权限操作，WebUI 写接口仅允许服务器本机的回环请求，不能通过未经认证的公开反向代理开放。若 CLI 部署在远程 VPS，在自己的电脑上建立 SSH 本地端口转发（将 `your-vps` 替换为实际 SSH 目标）：
+
+```bash
+ssh -N -L 8092:127.0.0.1:8092 your-vps
+```
+
+随后在本地打开 `http://127.0.0.1:8092`。服务器保持 `python -m web.server` 的默认 `127.0.0.1:8092` 监听即可。SSH 隧道让远程操作仍通过服务器的本机 WebUI 入口，不必暴露 AdsPower Local API、CDP 或 WebUI 到公网。请使用受信任的 SSH 账户及设备；本项目不会自动配置服务器防火墙或 SSH。

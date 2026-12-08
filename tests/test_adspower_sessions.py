@@ -148,6 +148,52 @@ class ManagedSessionsTests(unittest.TestCase):
         self.active.remove("p1")
         self.assertEqual(sessions.list_managed_sessions(self.config)["count"], 0)
 
+    def test_runtime_ownership_is_revalidated_after_cross_process_lock(self):
+        from contextlib import contextmanager
+        calls = []
+        @contextmanager
+        def simulated_lock():
+            calls.append("file_lock_acquired")
+            yield
+        with patch.object(sessions, "_file_guard", simulated_lock), patch.object(
+            runtime, "_verified_managed_cli", side_effect=lambda: calls.append("verified")
+        ):
+            sessions.list_managed_sessions(self.config)
+        self.assertEqual(calls, ["file_lock_acquired", "verified"])
+
+    def test_timeout_with_failed_cleanup_retains_durable_lease(self):
+        def fails_after_open(command, timeout=15, args=()):
+            if command == "open-browser":
+                self.active.add("p1")
+                raise runtime.ProcessError("cli_timeout")
+            if command == "close-browser":
+                raise runtime.ProcessError("cli_execution_failed")
+            return self.cli.side_effect(command, timeout=timeout, args=args)
+        with patch.object(runtime, "_cli", side_effect=fails_after_open):
+            with self.assertRaises(sessions.SessionError) as failure:
+                sessions.start_managed_profile("p1", self.config)
+        self.assertEqual(failure.exception.status, "browser_cleanup_failed")
+        self.assertEqual(self.active, {"p1"})
+        state = json.loads((self.home / "managed-profiles.json").read_text())
+        self.assertEqual(state["profiles"], ["p1"])
+        # A subsequent explicit close can recover the still-owned browser.
+        sessions.stop_managed_profile("p1", self.config)
+        self.assertEqual(self.active, set())
+
+    def test_failure_before_launch_does_not_record_owned_profile(self):
+        with patch.object(sessions, "_write",
+                          side_effect=sessions.SessionError("managed_session_state_unverified")):
+            with self.assertRaises(sessions.SessionError):
+                sessions.start_managed_profile("p1", self.config)
+        self.assertEqual(self.active, set())
+        self.assertNotIn("open-browser", [name for name, _ in self.commands])
+
+    def test_private_session_state_rejects_invalid_directory_owner(self):
+        with patch("os.getuid", return_value=os.getuid() + 100):
+            with self.assertRaises(sessions.SessionError) as failure:
+                sessions.list_managed_sessions(self.config)
+        self.assertEqual(failure.exception.status, "managed_session_state_unverified")
+
     def test_config_validates_concurrent_limit_and_boolean(self):
         result = validate_config_structure({"adspower_profile_limit": 12,
                                             "adspower_active_limit": 3,
