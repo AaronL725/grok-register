@@ -1,6 +1,7 @@
 """负责应用配置的默认值、加载保存、规范化和运行前校验。"""
 import json
 import os
+import re
 import tempfile
 import urllib.parse
 
@@ -148,7 +149,7 @@ def validate_config_structure(raw):
     chosen = [item.strip() for item in cfg["adspower_profile_ids"].split(",") if item.strip()] if isinstance(cfg["adspower_profile_ids"], str) else []
     if (not isinstance(cfg["adspower_profile_ids"], str)
             or len(chosen) != len(set(chosen)) or len(chosen) > limit
-            or any(not __import__("re").fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in chosen)):
+            or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in chosen)):
         raise ConfigError("adspower_profile_ids 必须是未重复的既有环境 ID，数量不能超过管理上限")
     cfg["adspower_profile_ids"] = ",".join(chosen)
     cfg["register_count"] = _require_int(cfg, "register_count", 1, 2500)
