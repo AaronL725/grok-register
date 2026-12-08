@@ -163,8 +163,11 @@ jobs:
 
 
   live-container:
-    # Real account/browser credentials are never exposed to PRs or forks.
-    if: ${{ inputs.authorized && inputs.run_container_smoke && github.ref == 'refs/heads/main' }}
+    # Both jobs operate the SAME selected cloud profile. Do not let them
+    # launch it concurrently. The native job intentionally may fail its
+    # separate strict vendor HTTP-auth probe, which must not skip this job.
+    needs: live-readonly
+    if: ${{ !cancelled() && inputs.authorized && inputs.run_container_smoke && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     environment: adspower-acceptance
