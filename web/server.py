@@ -346,6 +346,36 @@ def _require_adspower_enabled(request: Request):
     return cfg
 
 
+@app.get("/api/adspower/cli-status")
+async def adspower_cli_status(request: Request):
+    _require_adspower_enabled(request)
+    from adspower_runtime_process import ProcessError, status
+
+    try:
+        result = await run_in_threadpool(status)
+    except ProcessError as exc:
+        result = {"status": exc.status}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/cli-lifecycle")
+async def adspower_cli_lifecycle(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    body = await request.json()
+    if not isinstance(body, dict) or body.get("confirm") is not True or body.get("action") not in {"start", "stop"}:
+        raise HTTPException(status_code=400, detail="必须明确确认启动或停止独立 CLI")
+    from adspower_runtime_process import ProcessError, start_confirmed, stop_confirmed
+
+    try:
+        result = await run_in_threadpool(start_confirmed if body["action"] == "start" else stop_confirmed)
+    except ProcessError as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/adspower/runtime-status")
 async def adspower_runtime_status(request: Request):
     _require_adspower_enabled(request)
