@@ -103,7 +103,10 @@ jobs:
       - name: Validate optional same-user AdsPower Compose configuration
         env:
           ADS_API_KEY: ci-placeholder-not-a-real-key
-        run: docker compose -f compose.yaml -f compose.adspower-managed.yaml config --quiet
+        run: |
+          docker compose -f compose.yaml -f compose.adspower-managed.yaml config --quiet
+          docker compose -f compose.yaml -f compose.adspower-managed.yaml config --format json | jq -e \
+            '.services.app.network_mode == "host" and ((.services.app.ports // []) | length) == 0 and (.services.app.command | index("127.0.0.1") != null)'
 
       - name: Validate published image override
         run: |
@@ -161,3 +164,40 @@ jobs:
           docker compose --project-name "$project" up --detach --no-build
           docker compose --project-name "$project" exec --no-TTY app test -f /app/config/.ci-volume-marker
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/.ci-volume-marker
+
+      - name: Smoke test optional CLI-ready WebUI via trusted localhost
+        env:
+          ADS_API_KEY: ci-placeholder-not-a-real-key
+          GROK_REGISTER_ADSPOWER_IMAGE: grok-register:adspower-ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="grok-register-adspower-managed-ci"
+          compose=(docker compose -f compose.yaml -f compose.adspower-managed.yaml --project-name "$project")
+          cleanup() {
+            "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up --detach --no-build
+
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8092/health >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              "${compose[@]}" logs app
+              exit 1
+            fi
+            sleep 2
+          done
+
+          "${compose[@]}" exec --no-TTY app sh -c \
+            'test "$(id -u)" = "10001" && node --version && npm --version && test -w "$HOME/.local/share/grok-register"'
+          curl --fail --silent http://127.0.0.1:8092/api/adspower/diagnostics | jq -e '.status == "disabled"'
+          # A trusted localhost caller passes the privileged origin guard,
+          # but the default-disabled AdsPower feature still refuses action.
+          code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --header 'Origin: http://127.0.0.1:8092' \
+            http://127.0.0.1:8092/api/adspower/install-preview)"
+          test "$code" = "409"
+
