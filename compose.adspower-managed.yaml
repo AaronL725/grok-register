@@ -4,6 +4,11 @@
 # later by an explicit administrator action, not during Docker image build.
 services:
   app:
+    # Linux host networking preserves genuine 127.0.0.1 callers, required by
+    # the WebUI's localhost-only privileged action guard. Never listen on 0.0.0.0.
+    network_mode: host
+    ports: !reset []
+    command: ["python", "-m", "uvicorn", "web.server:app", "--host", "127.0.0.1", "--port", "8092"]
     build:
       context: .
       dockerfile: Dockerfile
