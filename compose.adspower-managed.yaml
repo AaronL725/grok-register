@@ -1,0 +1,19 @@
+# Optional same-user AdsPower CLI path. Do not combine with compose.adspower.yaml.
+# This overrides only the app build target and adds a private persistent CLI
+# installation/runtime volume. Official npm package and kernel are installed
+# later by an explicit administrator action, not during Docker image build.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: adspower-runtime
+    image: ${GROK_REGISTER_ADSPOWER_IMAGE:-grok-register:adspower-local}
+    environment:
+      ADS_API_KEY: ${ADS_API_KEY:?Set ADS_API_KEY in your deployment environment}
+      ADS_LOCAL_API_PORT: "50325"
+    volumes:
+      - adspower-managed-state:/home/app/.local/share/grok-register
+
+volumes:
+  adspower-managed-state:
