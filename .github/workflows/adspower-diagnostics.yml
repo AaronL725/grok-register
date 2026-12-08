@@ -34,3 +34,43 @@ jobs:
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_key \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_present_does_not_mean_connected_and_never_returns_secret \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_real_path_lookup_does_not_execute_file
+
+  package-install:
+    name: Linux AMD64 npm package installation (isolated)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Resolve and install the current published package without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          prefix="$(mktemp -d)"
+          trap 'rm -rf "$prefix"' EXIT
+          registry=https://registry.npmjs.org/
+          version="$(npm view --registry="$registry" adspower-browser@latest version)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected latest version format; inspect the npm release manually" >&2
+            exit 1
+          fi
+          echo "Testing published version: $version"
+          npm install --prefix "$prefix" --registry="$registry" --ignore-scripts --no-audit --no-fund --save-exact "adspower-browser@$version"
+          node - "$prefix" "$version" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const assert = require('node:assert/strict');
+          const [prefix, version] = process.argv.slice(2);
+          const root = path.join(prefix, 'node_modules', 'adspower-browser');
+          const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+          assert.equal(pkg.name, 'adspower-browser');
+          assert.equal(pkg.version, version);
+          const entry = path.resolve(root, pkg.bin['adspower-browser']);
+          assert.ok(entry.startsWith(root + path.sep));
+          assert.ok(fs.statSync(entry).isFile());
+          assert.equal(fs.realpathSync(path.join(prefix, 'node_modules', '.bin', 'adspower-browser')), fs.realpathSync(entry));
+          console.log('Package files and CLI entry verified: ' + pkg.version);
+          NODE
