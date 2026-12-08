@@ -39,3 +39,9 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 ```
 
 Starting the vendor container requires a separate explicit `up` and actual authorized credentials. Neither runtime compatibility nor kernels have been validated with a real account. Docker administrators may inspect container environment variables, so use only trusted hosts. Local-only WebUI install/start actions are not intended to manage the sidecar across container boundaries; read-only status/catalog requests can use the shared loopback network.
+
+## Acceptance inside an isolated container without the WebUI
+
+Run `python -m scripts.adspower_study status` to check the already-running Local API, or `python -m scripts.adspower_study list` to inspect sanitized existing profiles. Once `adspower_profile_ids` is saved, `python -m scripts.adspower_study smoke PROFILE_ID --confirm` explicitly tests one self-authored data: page. The optional container overlay can run `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`. Real API calls can count toward vendor limits; ordinary CI does not execute them.
+
+A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only the first-page count is emitted, and profile details are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. This PR does not claim that the live acceptance has been performed.

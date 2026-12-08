@@ -39,3 +39,9 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 ```
 
 上述命令仅校验配置，不启动或消费会员额度。真实运行时需另外执行 `up`，此处尚未经过官方容器实机验收。Docker Compose 环境变量对拥有 Docker 管理权限者可见，因此只用于可信主机。侧车模式依赖官方镜像运行环境，WebUI 中本机直接安装/启停入口不适用于跨容器管理；服务侧可通过共享回环网络进行只读状态和环境查询。
+
+## 不通过 WebUI 的容器内验收
+
+可使用 `python -m scripts.adspower_study status` 检查已启动的 Local API，使用 `python -m scripts.adspower_study list` 查询脱敏的既有环境目录。保存 `adspower_profile_ids` 后，可通过 `python -m scripts.adspower_study smoke 环境ID --confirm` 人工发起仅面向自有 data: 页面的一次浏览器测试。容器研究环境可使用 `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`。这些命令在真实授权账号上可能消费 API 额度，普通 CI 不执行。
+
+另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出第一页数量，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。本 PR 不声称已经完成此项真实验收。

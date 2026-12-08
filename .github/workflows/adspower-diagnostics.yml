@@ -9,6 +9,8 @@ on:
       - 'adspower_runtime.py'
       - 'adspower_runtime_process.py'
       - 'tests/test_adspower_runtime_process.py'
+      - 'tests/test_adspower_study.py'
+      - 'scripts/adspower_study.py'
       - 'tests/test_adspower_runtime.py'
       - 'web/server.py'
       - 'frontend/src/app/App.tsx'
@@ -43,7 +45,7 @@ jobs:
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_key \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_present_does_not_mean_connected_and_never_returns_secret \
             tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_real_path_lookup_does_not_execute_file
-          python -m unittest -q tests.test_adspower_installer tests.test_adspower_runtime tests.test_adspower_runtime_process
+          python -m unittest -q tests.test_adspower_installer tests.test_adspower_runtime tests.test_adspower_runtime_process tests.test_adspower_study
 
   package-install:
     name: Linux AMD64 npm package installation (isolated)
