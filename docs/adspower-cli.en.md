@@ -146,3 +146,14 @@ The manual `AdsPower live runtime acceptance (manual only)` workflow now include
 Do not claim the persistent WebUI profile lifecycle is field-proven until that opt-in live test passes. Even then the vendor's separate raw HTTP Local API authentication failure remains unresolved and must never be silently treated as passed.
 
 The scoped `temporary_managed_browser` adapter now uses the same cross-process session lease and durable ownership record as the manually managed profiles. If the vendor times out during launch and cleanup cannot be verified, the claim remains to support explicit recovery. The scoped adapter holds the session lock for its entire lifetime: use it for short owned-page tasks, not long-running parallel work.
+
+
+### Safe access to the localhost-only VPS WebUI
+
+AdsPower profile actions are privileged and the WebUI write endpoints intentionally require a localhost caller and matching origin. Do not expose them through an unauthenticated public reverse proxy. To control the CLI on your own VPS, open an SSH local tunnel from your trusted workstation:
+
+```bash
+ssh -N -L 8092:127.0.0.1:8092 your-vps
+```
+
+Open `http://127.0.0.1:8092` locally while the VPS runs `python -m web.server` using its default `127.0.0.1:8092` binding. The tunnel allows remote administration without exposing the raw AdsPower Local API, CDP port, or WebUI publicly. Use a trusted SSH account and device; server firewall/SSH configuration remains administrator-managed.
