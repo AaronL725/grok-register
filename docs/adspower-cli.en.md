@@ -1,22 +1,23 @@
-# AdsPower CLI standalone diagnostics preview
+# Optional standalone AdsPower CLI integration (experimental)
 
-This preview checks local prerequisites and provides a user-confirmed CLI package installer. It does not launch the CLI, call vendor runtime APIs, operate browser profiles, or change existing Chromium, registration, reauthentication or CPA workflows. It is disabled by default and adds no dependencies to the default Docker image.
+This opt-in feature provides diagnostics, a user-confirmed CLI installer and runtime controls, an existing-profile catalog, and a manually selected owned-page smoke test. It is isolated from registration, reauthentication and CPA workflows, and never auto-rotates profiles. It is disabled by default and adds no dependencies to the default Docker image.
 
 Save settings in the AdsPower CLI section of the WebUI and manually refresh the diagnostics. The server checks whether the official executable is on PATH or in the dedicated installation directory and whether the `ADS_API_KEY` environment variable is nonempty. Neither the secret nor the executable path is returned. Never store the secret in JSON or commit it to GitHub. Presence of both prerequisites does not establish a runtime connection.
 
-- `adspower_enabled`: false by default; enables diagnostics only.
-- `adspower_profile_limit`: defaults to 1; positive integer metadata for a planned management scope. Does not create, delete, allocate or launch profiles.
-- `adspower_account_quota`: defaults to null (unverified). Enter the actual positive integer only after manual confirmation; the planned limit must not exceed it. This is not a concurrency setting or a used-profile count.
+- `adspower_enabled`: false by default; enables optional diagnostics and manual management endpoints.
+- `adspower_profile_limit`: defaults to 1; maximum number of manually selected existing profiles, not an account entitlement.
+- `adspower_account_quota`: defaults to null (unverified). If manually confirmed, the management limit must not exceed it.
+- `adspower_profile_ids`: empty by default; comma-separated existing IDs. Owned-page tests require a saved selection.
 
 The administrator maintains the official runtime independently; see the [official documentation](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD). Do not expose the runtime management interface to the internet.
 
-## Outstanding acceptance criteria
+## Outstanding live acceptance
 
-Real account permissions, Linux AMD64 runtime and versions, isolated container connectivity, authorized webpage operations, actual profile directory and vendor rate limits have not been verified. This preview is not a complete integration and does not claim a connected runtime or browser-operation support. Normal CI requires no secret.
+Ordinary Linux AMD64 CI has installed the published package and executed its real `status` command without credentials. This does **not** validate a logged-in runtime, real member API permissions, browser kernels, real profile lists, CDP attachment, or the optional sidecar under a real account. All of these still require an authorized live environment; normal PR CI requires no secret.
 
 ## CI acceptance scope
 
-The separate AdsPower diagnostics contract workflow includes offline diagnostics and an isolated Linux AMD64 / Node.js 22 npm package installation check. The latter resolves the official npm latest tag, installs that exact version with lifecycle scripts disabled, and verifies package metadata and the CLI entry file. It does not execute the CLI, start a service, read real credentials, or copy the package into the project image. The regular Tests workflow covers API, configuration, React contracts, and the disabled-by-default Docker path. Passing these checks verifies only package installation and offline diagnostic contracts, not browser kernels, runtime initialization, isolated container compatibility or actual connectivity. After enabling and saving the option in a locally accessed WebUI, the latest stable npm version is displayed; installation proceeds only after explicit confirmation. Node.js/npm must already exist on the server and the installer currently supports Linux AMD64 only. The default Docker runtime does not include Node.js, so it cannot install there. Each installed version is stored under ~/.local/share/grok-register/adspower-cli and the active symlink is changed atomically after verification. No privileges are elevated, the browser is not launched, and the installer is not exposed through remote/proxied WebUI. Profile management, runtime authorization and browser scheduling are not implemented.
+The separate AdsPower diagnostics contract workflow includes offline diagnostics and an isolated Linux AMD64 / Node.js 22 npm package installation check. The latter resolves the official npm latest tag, installs that exact version with lifecycle scripts disabled, and verifies package metadata and the CLI entry file. The isolated installer E2E job also runs the real `status` command without credentials, but does not start a live service, read real credentials, or copy the package into the project image. The regular Tests workflow covers API, configuration, React contracts, and the disabled-by-default Docker path. Passing these checks verifies package installation, the CLI's offline `status` command and local diagnostic contracts, not browser kernels, runtime initialization, isolated container compatibility or actual connectivity. After enabling and saving the option in a locally accessed WebUI, the latest stable npm version is displayed; installation proceeds only after explicit confirmation. Node.js/npm must already exist on the server and the installer currently supports Linux AMD64 only. The default Docker runtime does not include Node.js, so it cannot install there. Each installed version is stored under ~/.local/share/grok-register/adspower-cli and the active symlink is changed atomically after verification. No privileges are elevated, the browser is not launched, and the installer is not exposed through remote/proxied WebUI. Read-only existing-profile discovery and manually selected owned-page testing are implemented but not verified against a live authorized account.
 
 ## Standalone runtime and selected profiles (experimental)
 

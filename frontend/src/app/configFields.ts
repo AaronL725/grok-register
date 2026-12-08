@@ -115,12 +115,12 @@ export const configGroups: ConfigGroup[] = [
   },
   {
     id: 'adspower',
-    zh: 'AdsPower CLI（预览）',
-    en: 'AdsPower CLI (preview)',
+    zh: 'AdsPower CLI（实验性）',
+    en: 'AdsPower CLI (experimental)',
     descriptionZh: '独立运行时状态、已有环境选择和自有页面验收；不接入注册任务。',
     descriptionEn: 'Standalone runtime status, selected profiles and owned-page smoke tests; not connected to registration.',
     fields: [
-      toggle('adspower_enabled', '启用 CLI 诊断', 'Enable CLI diagnostics'),
+      toggle('adspower_enabled', '启用独立 CLI 工具', 'Enable standalone CLI tools'),
       number('adspower_profile_limit', '计划管理数量上限', 'Planned management limit', 1, Number.MAX_SAFE_INTEGER),
       number('adspower_account_quota', '会员容量（留空表示未核实）', 'Account quota (blank = unverified)', 1, Number.MAX_SAFE_INTEGER, true),
       text('adspower_profile_ids', '手动选择环境 ID（逗号分隔）', 'Selected profile IDs (comma-separated)', true),
