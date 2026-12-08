@@ -391,7 +391,8 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                     "authenticated": None,
                 }
             finally:
-                if launched:                    try:
+                if launched:
+                    try:
                         _cli("close-browser", args=(profile_id,), timeout=40)
                         closed = False
                         for attempt in range(5):
