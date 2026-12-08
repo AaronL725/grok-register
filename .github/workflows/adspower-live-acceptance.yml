@@ -8,6 +8,21 @@ on:
         required: true
         type: boolean
         default: false
+      run_owned_browser_smoke:
+        description: "Also launch ONE explicitly selected existing browser profile and verify a self-owned data page via CDP"
+        required: true
+        type: boolean
+        default: false
+      download_kernel:
+        description: "Download the official Chrome kernel before the owned-page smoke (requires version)"
+        required: true
+        type: boolean
+        default: false
+      kernel_version:
+        description: "Chrome kernel version needed by the selected profile (e.g. 157); leave blank when already installed"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -21,7 +36,7 @@ jobs:
     # Never expose the account credential to PRs or non-default branches.
     if: ${{ inputs.authorized && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     environment: adspower-acceptance
     steps:
       - name: Check out trusted main branch
@@ -52,6 +67,10 @@ jobs:
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
           ADS_ACCEPTANCE_PORT: "50327"
+          ADS_ACCEPTANCE_RUN_BROWSER: ${{ inputs.run_owned_browser_smoke }}
+          ADS_ACCEPTANCE_PROFILE_ID: ${{ secrets.ADS_ACCEPTANCE_PROFILE_ID }}
+          ADS_ACCEPTANCE_DOWNLOAD_KERNEL: ${{ inputs.download_kernel }}
+          ADS_ACCEPTANCE_KERNEL_VERSION: ${{ inputs.kernel_version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -96,6 +115,20 @@ jobs:
             exit 1
           fi
           python scripts/adspower_live_ci.py verify-cli-catalog "$test_dir/cli-catalog.log"
+
+          # A real browser/CDP test is opt-in, for one separately selected,
+          # authorized profile. Secrets contain the profile ID; no profile
+          # details, vendor responses, or CDP WebSocket are ever printed.
+          if [ "${ADS_ACCEPTANCE_RUN_BROWSER:-false}" = "true" ]; then
+            if ! python -m pip install --disable-pip-version-check --no-input \
+              "playwright==1.57.0" >"$test_dir/playwright-install.log" 2>&1; then
+              echo "Owned browser/CDP smoke: FAILED (playwright_dependency_unavailable)"
+              exit 1
+            fi
+            python scripts/adspower_live_browser.py
+          else
+            echo "Owned browser/CDP smoke: NOT RUN (explicit opt-in required)"
+          fi
 
           # A 200/code:0 read without authorization is NOT a successful test.
           # The verifier suppresses profile data and vendor response bodies.
