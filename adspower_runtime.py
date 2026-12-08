@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 PROFILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
-_MAX_RESPONSE_BYTES = 262144
+_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _MIN_REQUEST_INTERVAL = 1.0
 _api_lock = threading.Lock()
 _last_api_request = 0.0
@@ -75,7 +75,13 @@ class AdsPowerLocalApi:
                 with self.opener.open(request, timeout=6) as response:
                     raw = response.read(_MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
-            raise RuntimeErrorLocal("authentication_failed" if exc.code in (401, 403) else "service_unavailable") from exc
+            if exc.code in (401, 403):
+                status = "authentication_failed"
+            elif exc.code == 429:
+                status = "rate_limited"
+            else:
+                status = "service_unavailable"
+            raise RuntimeErrorLocal(status) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise RuntimeErrorLocal("service_unavailable") from exc
         if len(raw) > _MAX_RESPONSE_BYTES:
