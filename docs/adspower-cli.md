@@ -184,3 +184,12 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 该容器会**在运行期间**通过项目安装器安装固定版本官方 CLI 2.1.7，启动专用 CLI，安装并确认官方 Chrome 内核，通过真实 DrissionPage/CDP 操作自编写的 `data:` 页面，然后验证持久会话管理的启动、查询、关闭，并停止 CLI。整个过程不打开第三方注册页面、不公开凭证、环境 ID 或 CDP 地址，且不把下载的内核重新分发到镜像。
 
 **验收状态以单独的 `live-container` Job 输出为准**：普通 Docker CI 构建通过仅说明 Node/npm/容器与本机 WebUI 路由可用，不等于真实浏览器内核在 Debian 容器中可以运行。该 Job 尚须由管理员手动触发；即使它通过也不会改变原始 HTTP Local API 缺乏逐请求鉴权的发现。
+
+
+### 2026-12-09 实机验收脚本修复
+
+[手动工作流 #48126780327](https://github.com/AaronL725/grok-register/actions/runs/48126780327) 再次证明 Ubuntu 下官方 CLI 目录查询及真实自有页面/CDP 浏览器操作成功；但本项目新加入的会话验收、Docker 实机验收分别因为 `ModuleNotFoundError: adspower_runtime_process` 和 `ModuleNotFoundError: adspower_installer` 在实际执行前中止。根因是 `python scripts/xxx.py` 在直接执行子目录脚本时不会自动添加项目根目录到 `sys.path`。工作流现改为 `python -m scripts.xxx`，并在接触账号 Secret 前单独执行不调用厂商服务的导入预检；常规 CI 增加真正的子进程入口测试。
+
+**同一已有环境的访问顺序**：原生 Linux `live-readonly` 必须先完成，Docker `live-container` 才启动，避免两台 Runner 同时抢占相同的浏览器环境。由于已知严格 HTTP 认证负向校验仍可能失败，Docker Job 在原生 Job 标记失败但已结束时仍会运行；取消整项工作流时则不启动 Docker Job。
+
+供应商原生 Local API 的安全校验并未因上述修复改变。官方文档描述的是客户端中“**启用安全校验后**”每次请求必须验证 Key；官方 CLI 的公开启动参数只明确支持 `ads start -k <KEY>` 作为**启动凭证**，没有查到可确认单独启用逐请求安全校验的正式 CLI 参数。故应将“错误/空 Key 也被接受”记录为已验证的运行时安全事实，而不是把命令行成功登录等同于 HTTP API 安全，也不能直接断言供应商存在何种内部实现 bug。有关启用方法须由 AdsPower 官方确认。
