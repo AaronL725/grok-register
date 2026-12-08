@@ -243,6 +243,10 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
   const [preview, setPreview] = useState<AdsPowerInstallPreview | null>(null)
   const [installationError, setInstallationError] = useState('')
   const [installing, setInstalling] = useState(false)
+  const [runtime, setRuntime] = useState<string | null>(null)
+  const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
+  const [smokeBusy, setSmokeBusy] = useState(false)
+  const [smokeMessage, setSmokeMessage] = useState('')
   const zh = language === 'zh'
   const labels = {
     disabled: zh ? '未启用' : 'Disabled',
@@ -285,6 +289,31 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
       setInstalling(false)
     }
   }
+  const refreshRuntime = async () => {
+    setInstallationError('')
+    try {
+      const state = await api<{status: string}>('/api/adspower/runtime-status')
+      setRuntime(state.status)
+      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>}>('/api/adspower/profiles')
+      setProfiles(listing.profiles)
+    } catch (error) {
+      setProfiles([])
+      setInstallationError(errorMessage(error))
+    }
+  }
+  const testOwnedPage = async (profileId: string) => {
+    if (smokeBusy) return
+    setSmokeBusy(true)
+    setSmokeMessage('')
+    try {
+      await post('/api/adspower/smoke', { profile_id: profileId, confirm: true })
+      setSmokeMessage(zh ? '自有页面测试成功' : 'Owned-page smoke test passed')
+    } catch (error) {
+      setSmokeMessage(errorMessage(error))
+    } finally {
+      setSmokeBusy(false)
+    }
+  }
   const presence = (value: boolean | null) => value === null
     ? (zh ? '未检查' : 'Not checked')
     : value ? (zh ? '存在' : 'Present') : (zh ? '缺失' : 'Missing')
@@ -302,6 +331,21 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
     </div>}
     {enabled && preview && preview.installed_version === preview.version && <p className="muted">
       {zh ? '已安装 CLI ' : 'CLI installed: '}{preview.version}{zh ? '；尚未验证运行时连接。' : '; runtime connectivity is unverified.'}</p>}
+    {enabled && !disabled && <div className="toolbar-actions">
+      <button className="button button-quiet" type="button" onClick={() => void refreshRuntime()}>
+        {zh ? '检查运行时与既有环境' : 'Check runtime and existing profiles'}
+      </button>
+      {runtime && <span className="muted">{zh ? '运行时' : 'Runtime'}: {runtime}</span>}
+    </div>}
+    {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
+      <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
+      <button type="button" className="button button-quiet"
+        disabled={disabled || smokeBusy}
+        onClick={() => void testOwnedPage(profile.profile_id)}>
+        {zh ? '测试自有页面（已保存选择才可用）' : 'Test owned page (saved selection only)'}
+      </button>
+    </div>)}
+    {enabled && smokeMessage && <p className="muted">{smokeMessage}</p>}
     {enabled && installationError && <p className="validation-error">{installationError}</p>}
     <div className="toolbar-actions">
       <button className="button button-quiet" type="button" disabled={!enabled || disabled || checking}

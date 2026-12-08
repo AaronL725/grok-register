@@ -59,6 +59,14 @@ test('AdsPower diagnostics stay opt-in and use a nullable capacity', async () =>
   assert.ok(!fields.includes("secret('ADS_API_KEY'"))
 })
 
+test('AdsPower runtime and explicit owned-page smoke stay separate from registration', async () => {
+  const app = await read('../src/app/App.tsx')
+  for (const path of ['/api/adspower/runtime-status', '/api/adspower/profiles', '/api/adspower/smoke']) {
+    assert.ok(app.includes(path))
+  }
+  assert.ok(app.includes('profile_id: profileId, confirm: true'))
+})
+
 test('settings cannot be edited while a configuration save is in flight', async () => {
   const app = await read('../src/app/App.tsx')
   assert.ok(app.includes('disabled={isBusy || saving || configLoading || !configLoaded}'))

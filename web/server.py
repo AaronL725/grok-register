@@ -338,6 +338,57 @@ async def adspower_install(request: Request):
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
+def _require_adspower_enabled(request: Request):
+    _require_local_installer(request)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    return cfg
+
+
+@app.get("/api/adspower/runtime-status")
+async def adspower_runtime_status(request: Request):
+    _require_adspower_enabled(request)
+    from adspower_runtime import AdsPowerLocalApi, RuntimeErrorLocal
+
+    try:
+        result = await run_in_threadpool(lambda: AdsPowerLocalApi().status())
+    except RuntimeErrorLocal as exc:
+        result = {"status": exc.status, "authenticated": False}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/adspower/profiles")
+async def adspower_profiles(request: Request, page: int = Query(default=1, ge=1, le=1000)):
+    cfg = _require_adspower_enabled(request)
+    from adspower_runtime import AdsPowerLocalApi, RuntimeErrorLocal, selected_profile_ids
+
+    try:
+        result = await run_in_threadpool(lambda: AdsPowerLocalApi().profiles(page))
+    except RuntimeErrorLocal as exc:
+        raise HTTPException(status_code=503, detail=exc.status) from exc
+    result["selected"] = selected_profile_ids(cfg)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/smoke")
+async def adspower_smoke(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    payload = await request.json()
+    if not isinstance(payload, dict) or payload.get("confirm") is not True or type(payload.get("profile_id")) is not str:
+        raise HTTPException(status_code=400, detail="必须手动确认所选环境的自有页面测试")
+    from adspower_runtime import RuntimeErrorLocal, smoke_owned_page
+
+    try:
+        result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
+    except RuntimeErrorLocal as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.put("/api/config")
 async def put_config(request: Request):
     _require_local_origin(request)
