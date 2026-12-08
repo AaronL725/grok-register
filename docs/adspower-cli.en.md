@@ -137,3 +137,12 @@ The controller uses the official `get-browser-active`, `open-browser`, and `clos
 ### Reusable locally scoped Python browser adapter
 
 `adspower_runtime_process.temporary_managed_browser(profile_id, config)` is a Python context manager that opens exactly one saved profile in the verified private CLI, yields a real `DrissionPage.Chromium` instance for explicitly authorized caller-owned page operations, then closes the profile and verifies it becomes `Inactive` when the context exits. It holds the local CLI lifecycle lock while in use. The WebUI still exposes only the self-authored-page smoke and never allows arbitrary remote navigation. The scoped adapter refuses to take over a profile already open in a persistent manual session.
+
+
+### Real live acceptance of project-managed profile sessions
+
+The manual `AdsPower live runtime acceptance (manual only)` workflow now includes an independent **run_project_sessions** opt-in. It exercises the project's actual `start_managed_profile`, `list_managed_sessions`, and `stop_managed_profile` against the ONE explicitly authorized existing profile from the private GitHub Environment Secret. It checks same-user vendor process ownership, a private durable ownership record, real Active/Inactive transitions, and confirmed cleanup. It is separate from `run_owned_browser_smoke` and does not reveal credentials, private profile IDs, browser content, or CDP endpoints. Its script maps the workflow's existing global official npm install into the production code's trusted path checks, but does not test the app's own installer.
+
+Do not claim the persistent WebUI profile lifecycle is field-proven until that opt-in live test passes. Even then the vendor's separate raw HTTP Local API authentication failure remains unresolved and must never be silently treated as passed.
+
+The scoped `temporary_managed_browser` adapter now uses the same cross-process session lease and durable ownership record as the manually managed profiles. If the vendor times out during launch and cleanup cannot be verified, the claim remains to support explicit recovery. The scoped adapter holds the session lock for its entire lifetime: use it for short owned-page tasks, not long-running parallel work.
