@@ -28,6 +28,7 @@ DEFAULT_CONFIG = {
     "adspower_enabled": False,
     "adspower_managed_cli_readonly": False,
     "adspower_managed_cli_owned_page": False,
+    "adspower_kernel_version": "",
     "adspower_profile_limit": 1,
     "adspower_account_quota": None,
     "adspower_profile_ids": "",
@@ -149,6 +150,9 @@ def validate_config_structure(raw):
         quota = _require_int(cfg, "adspower_account_quota", 1, max_safe_integer)
         if limit > quota:
             raise ConfigError("adspower_profile_limit 不能超过 adspower_account_quota")
+    version = cfg["adspower_kernel_version"]
+    if type(version) is not str or (version and not re.fullmatch(r"[0-9]{2,3}", version)):
+        raise ConfigError("adspower_kernel_version 必须为空或 Chrome 内核的 2–3 位版本号")
     chosen = [item.strip() for item in cfg["adspower_profile_ids"].split(",") if item.strip()] if isinstance(cfg["adspower_profile_ids"], str) else []
     if (not isinstance(cfg["adspower_profile_ids"], str)
             or len(chosen) != len(set(chosen)) or len(chosen) > limit
