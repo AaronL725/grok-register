@@ -62,3 +62,12 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 ## 失败启动后的残留进程处理（2026-12-08）
 
 供应商 CLI 在云端认证被拒绝时可能留下独立的 Node 子进程，即使本地 API 未启动。项目在启动失败后会尝试通过官方 `ads stop` 回收**明确属于本项目安装目录且 PID 与隔离 HOME 中供应商状态文件一致**的子进程；手动停止入口也支持清理此类残留。为了避免 PID 复用导致误杀其他进程，只有在 Linux `/proc` 命令行可核对进程实际路径时才执行自动清理。如果状态文件损坏、版本内部格式变更或进程无法归属，将不发送终止信号，需要人工检查。出现 `runtime_cleanup_failed` 或 `runtime_cleanup_unverified` 时不要反复启动，先核实专用运行时的进程状态。WebUI 无法连接时返回 `authenticated: null`，并不代表 Key 无效。
+
+## 第三轮实机复测与认证边界（2026-12-08）
+
+PR #136 的实机报告验证了失败启动清理、不可达时的认证未知状态和 favicon 路由，报告记录全量测试 590 通过、10 跳过、0 失败。独立运行时启动仍被供应商拒绝；不能把清理成功视为认证成功。
+
+- 桌面 Local API 在安全校验关闭时返回 `code: 0`，只能验证已登录会话及接口可用，不能验证所提交的 Key。请参考[官方 API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)核对安全校验。密钥若被粘贴到对话、报告或共享文件中，应视为可能暴露，并通过官方账号管理重置，不要复用旧值。
+- 官方 [CLI 说明](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)公开支持 `ADS_API_KEY`，并未规定必须先执行 `ads login`。本次报告观察到 npm 2.1.7 内有凭证存储提示提及 `ads login`，但命令帮助中没有该入口；官方 GitHub main 的 package.json 仍为 2.1.6。不能据此认定独立 CLI 必须有桌面会话或 D-Bus/keyring。发布包差异及该提示所属功能须由供应商确认，不要自行替换供应商认证代码或复制会话文件。
+- 报告中的 Linux 测试机无法直连供应商，且采用 TLS 拦截代理。HTTP 200 仅证明收到 HTTP 响应，不证明认证链路与官方预期一致。非公开接口的手工请求和正式 CLI 请求不等价，不能用相同错误码证明密钥有效或无效。超级管理员角色也不能单独证明所有产品和运行时的授权资格。
+- 真实验收仍未通过。请向 AdsPower 支持提供脱敏的 CLI 版本、操作系统/Node 版本、时间、错误类别及网络环境，核实该账号的独立运行时授权、2.1.7 发布来源和凭证存储依赖。不发送密钥、不关闭 TLS 验证、不修改供应商内部认证状态。项目没有实现替代登录或绕过认证的入口。
