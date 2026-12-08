@@ -12,6 +12,15 @@ import adspower_runtime_process as runtime
 
 
 class ProcessTests(unittest.TestCase):
+    @staticmethod
+    def _owned_browser_test_home():
+        from contextlib import ExitStack
+        stack = ExitStack()
+        directory = stack.enter_context(tempfile.TemporaryDirectory())
+        stack.enter_context(patch.object(runtime, "runtime_home", return_value=Path(directory)))
+        stack.enter_context(patch.object(runtime, "_owned_vendor_pid", return_value=44321))
+        return stack
+
     def test_private_home_and_no_key_in_command_arguments(self):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "cli"
@@ -339,7 +348,7 @@ class ProcessTests(unittest.TestCase):
         config = {"adspower_enabled": True,
                   "adspower_managed_cli_owned_page": True,
                   "adspower_profile_ids": "example1"}
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", side_effect=fake_cli
         ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(Chromium=chromium)}):
             result = runtime.smoke_owned_page_via_managed_cli("example1", config)
@@ -359,13 +368,13 @@ class ProcessTests(unittest.TestCase):
 
     def test_managed_cli_owned_page_requires_explicit_opt_in_and_selection(self):
         config = {"adspower_enabled": True, "adspower_profile_ids": "example1"}
-        with patch.object(runtime, "_verified_managed_cli") as verified:
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli") as verified:
             with self.assertRaises(runtime.ProcessError) as exc:
                 runtime.smoke_owned_page_via_managed_cli("example1", config)
         self.assertEqual(exc.exception.status, "browser_test_disabled")
         verified.assert_not_called()
         config["adspower_managed_cli_owned_page"] = True
-        with patch.object(runtime, "_verified_managed_cli") as verified:
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli") as verified:
             with self.assertRaises(Exception) as exc:
                 runtime.smoke_owned_page_via_managed_cli("not_selected", config)
         self.assertIn("profile_not_selected", str(exc.exception))
@@ -374,7 +383,7 @@ class ProcessTests(unittest.TestCase):
     def test_managed_cli_refuses_to_take_over_already_open_profile(self):
         config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
                   "adspower_profile_ids": "example1"}
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", return_value='{"status":"Active"}'
         ) as cli:
             with self.assertRaises(runtime.ProcessError) as exc:
@@ -393,7 +402,7 @@ class ProcessTests(unittest.TestCase):
             if command == "open-browser":
                 return '{"ws":{"puppeteer":"ws://192.0.2.1:4444/devtools/browser/abc"}}'
             return "closed"
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", side_effect=fake_cli
         ):
             with self.assertRaises(runtime.ProcessError) as exc:
@@ -415,7 +424,7 @@ class ProcessTests(unittest.TestCase):
         tab.html = "Authorized Test"
         browser = Mock()
         browser.new_tab.return_value = tab
-        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
             runtime, "_cli", side_effect=fake_cli
         ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(
             Chromium=Mock(return_value=browser)
@@ -463,7 +472,7 @@ class ProcessTests(unittest.TestCase):
         config = {"adspower_enabled": True,
                   "adspower_managed_cli_owned_page": True,
                   "adspower_profile_ids": "test1"}
-        with patch.object(runtime, "_verified_managed_cli", return_value=50327), patch.object(
+        with self._owned_browser_test_home(), patch.object(runtime, "_verified_managed_cli", return_value=50327), patch.object(
             runtime, "_cli", side_effect=fake_cli
         ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(
             Chromium=Mock(return_value=browser)
