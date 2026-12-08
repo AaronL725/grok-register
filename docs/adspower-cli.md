@@ -46,3 +46,15 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 可使用 `python -m scripts.adspower_study status` 检查已启动的 Local API，使用 `python -m scripts.adspower_study list` 查询脱敏的既有环境目录。保存 `adspower_profile_ids` 后，可通过 `python -m scripts.adspower_study smoke 环境ID --confirm` 人工发起仅面向自有 data: 页面的一次浏览器测试。容器研究环境可使用 `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`。这些命令在真实授权账号上可能消费 API 额度，普通 CI 不执行。
 
 另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出第一页数量，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。本 PR 不声称已经完成此项真实验收。
+
+## 真实环境测试报告核验（2026-12-08）
+
+报告在 Linux 虚拟机上复现了 npm 证书链失败：企业或受限网络需要受信任的 `NODE_EXTRA_CA_CERTS`，有时还需要 `NODE_USE_ENV_PROXY=1`。安装器和本机 CLI 现只透传白名单中的证书、代理配置，不透传 `NODE_OPTIONS`、账户其他凭证或 npm 令牌。安装预览需人工点击，异常仅返回脱敏的固定类别（证书、网络、超时、执行失败）；不会把供应商控制台输出原样发给网页。
+
+对于启动时出现的 `ERROR - ERR` 和 `ERROR - INVALID`，仅能判断供应商拒绝了本次启动；**不能从该信号断定 API Key 失效**。供应商错误提示允许“登录状态无效”或“API Key 错误”两种解释。AdsPower 官网明确说明独立 CLI 不共享 Mac 桌面端的本地缓存/内核；Mac 桌面端显示 Local API 成功并不能证明 Linux 独立运行时已通过认证。官方也允许一个 API Key 在多个设备以无界面方式使用，所以不要单凭不同设备就建议重置 Key。建议先在拥有合法权限的测试机核实 API Key、账号会话/权限、出网 IP、系统时钟和 Node 信任链，再由官方支持确认服务端拒绝的具体原因。
+
+**密钥落盘注意**：AdsPower 官方 CLI 自身可能把 API Key 以明文保存在供应商管理的 `.adspowerCli` store / PID 记录中。项目把这份状态限制在独立的 0700 HOME 下，但不能保证供应商完全不落盘；只能在受信任的隔离用户或容器中使用。**不要手动修改 CLI 的 store JSON 中的 `apiKey` 或 `pid`**：这是供应商内部状态，删除字段可能损坏正常启动/停止。结束使用后先通过官方命令停止，再在确认运行时不再使用的情况下清理整个专用目录。
+
+官方 Local API 文档要求最多 **1 次/秒**，因此项目保留了全局 1 秒限流；UI 可能需要数秒完成多个查询。这是兼容性保护，不是需要绕过的性能缺陷。检查 `/status` 仅表示运行时可达，返回的 `authenticated: null` 和 `profile_permission: not_checked` 不表示登录失败；环境目录请求成功才能进一步证明目录权限。数量上限是用户配置元数据，不等于实际会员权益。
+
+官方 npm 依赖过时/漏洞提示应交由供应商修复，项目不会未经验证替换其依赖；使用固定实际发布版本并在可信部署环境审计供应链。可选 Sidecar 的 `latest` 标签可能漂移，正式部署前应固定经过实际验证的镜像摘要。

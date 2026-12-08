@@ -42,6 +42,25 @@ class UnifiedHealthCheckTests(unittest.TestCase):
             ["Configuration", "Browser Runtime", "Proxy", "Mailbox", "CPA", "Grok2API"],
         )
 
+    def test_reserved_example_mailbox_domain_is_not_ready(self):
+        for provider, config in (
+            ("cloudflare", {"cloudflare_api_base": "https://temp-mail.example.com"}),
+            ("cloudmail", {
+                "cloudmail_api_base": "https://mail.example.com",
+                "cloudmail_public_token": "local-test-token",
+                "cloudmail_domains": "mail.example.net",
+            }),
+        ):
+            with self.subTest(provider=provider):
+                report = preflight.run_health_checks(self.config(
+                    email_provider=provider,
+                    cpa_export_enabled=False,
+                    **config,
+                ))
+                self.assertFalse(report["ready"])
+                self.assertEqual(self.by_key(report)["mailbox"]["status"], "ERROR")
+                self.assertIn("example.com", self.by_key(report)["mailbox"]["message"])
+
     def test_missing_required_mail_configuration_is_an_error(self):
         result = preflight.run_health_checks(self.config(
             email_provider="cloudmail",

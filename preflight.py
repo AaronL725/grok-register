@@ -196,6 +196,11 @@ def _check_mailbox_config(config):
         if not _valid_http_url(config.get(base_key)):
             return _result("mailbox", "Mailbox", "ERROR", True,
                            "%s API Base URL 无效" % provider)
+        hostname = (urllib.parse.urlsplit(str(config.get(base_key) or "")).hostname or "").lower()
+        # Reserved documentation domains must never pass a readiness check.
+        if hostname == "example.com" or hostname.endswith(".example.com"):
+            return _result("mailbox", "Mailbox", "ERROR", True,
+                           "%s API Base URL 仍为 example.com 示例地址" % provider)
     if provider == "cloudflare":
         auth_mode = str(config.get("cloudflare_auth_mode") or "none").lower()
         if auth_mode != "none" and not config.get("cloudflare_api_key"):

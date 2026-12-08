@@ -50,6 +50,7 @@ class AdsPowerDiagnosticsTests(unittest.TestCase):
              patch.dict("os.environ", {"ADS_API_KEY": "secret-example"}, clear=True):
             result = inspect_local_prerequisites()
         self.assertEqual(result["status"], "unverified")
+        self.assertIn("尚未测试", result["message"])
         self.assertIs(result["credentials_present"], True)
         self.assertNotIn("secret-example", json.dumps(result))
         self.assertNotIn("/bin/adspower-browser", json.dumps(result))

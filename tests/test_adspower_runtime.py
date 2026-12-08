@@ -53,6 +53,19 @@ class AdsPowerRuntimeTests(unittest.TestCase):
         self.assertNotIn("cookie-value", json.dumps(value))
         self.assertEqual(request.call_args.args[0].get_header("Authorization"), "Bearer private")
 
+    def test_local_port_discovery_is_lazy_and_preserves_dynamic_cli_port(self):
+        with patch("adspower_runtime_process.status") as status:
+            client = runtime.AdsPowerLocalApi(api_key="test-key")
+            self.assertIsNone(client.port)
+            status.assert_not_called()
+            status.return_value = {"status": "running", "port": 20921}
+            response = {"code": 0, "data": {"list": []}}
+            with patch.object(client.opener, "open", return_value=_FakeResponse(response)) as opened:
+                with patch.object(runtime, "_MIN_REQUEST_INTERVAL", 0):
+                    client.status()
+            self.assertEqual(client.port, 20921)
+            self.assertIn(":20921/status", opened.call_args.args[0].full_url)
+
     def test_auth_denied_and_invalid_port(self):
         with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
             runtime.AdsPowerLocalApi(api_key="secret", port=99999)

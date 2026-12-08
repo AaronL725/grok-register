@@ -54,6 +54,38 @@ class AdsPowerInstallerTests(unittest.TestCase):
             self.assertEqual(result["version"], "2.1.7")
             self.assertTrue((root / "active").is_symlink())
 
+    def test_node_proxy_ca_environment_is_preserved_without_extra_options(self):
+        completed = Mock(returncode=0, stdout='"2.1.7"', stderr="")
+        with patch("adspower_installer.subprocess.run", return_value=completed) as run, patch.dict(
+            "os.environ", {
+                "NODE_EXTRA_CA_CERTS": "/tmp/local-ca.pem",
+                "NODE_USE_ENV_PROXY": "1",
+                "NODE_OPTIONS": "--require /tmp/untrusted.js",
+                "ADS_API_KEY": "never-disclose",
+                "NPM_TOKEN": "private",
+            }, clear=True
+        ):
+            installer._npm(["view", "adspower-browser@latest", "version"], 10)
+        env = run.call_args.kwargs["env"]
+        self.assertEqual(env["NODE_EXTRA_CA_CERTS"], "/tmp/local-ca.pem")
+        self.assertEqual(env["NODE_USE_ENV_PROXY"], "1")
+        for secret in ("NODE_OPTIONS", "ADS_API_KEY", "NPM_TOKEN"):
+            self.assertNotIn(secret, env)
+
+    def test_npm_errors_are_categorized_without_exposing_secrets(self):
+        for stderr, code in [
+            ("SELF_SIGNED_CERT_IN_CHAIN key=should-not-print", "npm_tls_certificate_error"),
+            ("ENOTFOUND secret=should-not-print", "npm_network_error"),
+            ("surprise error private secret", "npm_execution_failed"),
+        ]:
+            with self.subTest(code=code), patch("adspower_installer.subprocess.run", return_value=Mock(
+                returncode=1, stdout="", stderr=stderr
+            )):
+                with self.assertRaises(installer.InstallError) as failure:
+                    installer._npm(["view", "adspower-browser@latest"], 10)
+                self.assertEqual(str(failure.exception), code)
+                self.assertNotIn("should-not-print", str(failure.exception))
+
     def test_npm_never_receives_api_key(self):
         completed = Mock(returncode=0, stdout='"2.1.7"')
         with patch("adspower_installer.subprocess.run", return_value=completed) as run, patch.dict(

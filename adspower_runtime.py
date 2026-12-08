@@ -39,28 +39,31 @@ class AdsPowerLocalApi:
     def __init__(self, api_key=None, port=None):
         self.api_key = api_key if api_key is not None else os.environ.get("ADS_API_KEY", "")
         raw_port = port if port is not None else os.environ.get("ADS_LOCAL_API_PORT")
-        if raw_port is None:
-            # A locally managed CLI may select a free port other than 50325.
-            from adspower_runtime_process import ProcessError, status
-            try:
-                managed = status()
-                raw_port = managed.get("port", 50325)
-            except ProcessError:
-                raw_port = 50325
         try:
-            self.port = int(raw_port)
+            self.port = int(raw_port) if raw_port is not None else None
         except (TypeError, ValueError) as exc:
             raise RuntimeErrorLocal("invalid_port") from exc
-        if not 1024 <= self.port <= 65535:
+        if self.port is not None and not 1024 <= self.port <= 65535:
             raise RuntimeErrorLocal("invalid_port")
         self.opener = build_opener(ProxyHandler({}), _BlockRedirects())
+
+    def _get_port(self):
+        if self.port is None:
+            # CLI instances may bind a dynamic port. Discover it lazily, only
+            # when a real API request occurs, instead of during construction.
+            from adspower_runtime_process import ProcessError, status
+            try:
+                self.port = status().get("port", 50325)
+            except ProcessError:
+                self.port = 50325
+        return self.port
 
     def _request(self, method, path, body=None):
         if not self.api_key.strip():
             raise RuntimeErrorLocal("missing_credentials")
         payload = json.dumps(body).encode("utf-8") if body is not None else None
         request = Request(
-            "http://127.0.0.1:" + str(self.port) + path, data=payload,
+            "http://127.0.0.1:" + str(self._get_port()) + path, data=payload,
             method=method,
             headers={"Authorization": "Bearer " + self.api_key,
                      "Content-Type": "application/json"},
@@ -99,7 +102,8 @@ class AdsPowerLocalApi:
     def status(self):
         # A successful /status response alone does not prove profile API permissions.
         response = self._request("GET", "/status")
-        return {"status": "reachable", "authenticated": False,
+        return {"status": "reachable", "authenticated": None,
+                "profile_permission": "not_checked",
                 "message": "Runtime reachable; profile authorization not yet checked",
                 "provider_code": response.get("code")}
 

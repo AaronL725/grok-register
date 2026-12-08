@@ -32,7 +32,12 @@ def _cli(command, timeout=15):
     home = runtime_home()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     home.chmod(0o700)
-    keep = {"PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+    # The independent Node runtime needs the same trusted local CA and proxy
+    # configuration as the interactive shell, but never arbitrary NODE_OPTIONS.
+    keep = {"PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
+            "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+            "NODE_USE_ENV_PROXY", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+            "http_proxy", "https_proxy", "no_proxy"}
     env = {key: value for key, value in os.environ.items() if key in keep}
     if os.environ.get("ADS_API_KEY"):
         env["ADS_API_KEY"] = os.environ["ADS_API_KEY"]
@@ -45,8 +50,20 @@ def _cli(command, timeout=15):
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
             timeout=timeout, check=False,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ProcessError("cli_execution_failed") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ProcessError("cli_timeout") from exc
+    except OSError as exc:
+        raise ProcessError("cli_launch_failed") from exc
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    # The official CLI can emit a fatal START_API_SERVER_FAIL message and
+    # explicitly exit(0). Check recognizable errors even on a zero exit code.
+    if "ERROR - INVALID" in output and "ERROR - ERR" in output:
+        raise ProcessError("cli_auth_or_login_rejected")
+    if "SELF_SIGNED_CERT_IN_CHAIN" in output or "UNABLE_TO_VERIFY_LEAF_SIGNATURE" in output:
+        raise ProcessError("cli_tls_certificate_error")
+    if any(code in output for code in (
+            "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ENETUNREACH")):
+        raise ProcessError("cli_network_error")
     if result.returncode:
         raise ProcessError("cli_execution_failed")
     # Vendor logs can include secrets; do not return stdout to API callers.
