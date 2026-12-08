@@ -428,10 +428,16 @@ async def adspower_smoke(request: Request):
     if not isinstance(payload, dict) or payload.get("confirm") is not True or type(payload.get("profile_id")) is not str:
         raise HTTPException(status_code=400, detail="必须手动确认所选环境的自有页面测试")
     from adspower_runtime import RuntimeErrorLocal, smoke_owned_page
+    from adspower_runtime_process import ProcessError, smoke_owned_page_via_managed_cli
 
     try:
-        result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
-    except RuntimeErrorLocal as exc:
+        if cfg.get("adspower_managed_cli_owned_page"):
+            result = await run_in_threadpool(
+                smoke_owned_page_via_managed_cli, payload["profile_id"], cfg
+            )
+        else:
+            result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
+    except (RuntimeErrorLocal, ProcessError) as exc:
         raise HTTPException(status_code=409, detail=exc.status) from exc
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
