@@ -92,6 +92,19 @@ class AdsPowerDiagnosticsTests(unittest.TestCase):
         self.assertFalse(check["connection_tested"])
         self.assertNotIn("test-secret", json.dumps(result))
 
+    def test_owned_browser_kernel_config_is_explicit_and_validated(self):
+        cfg = validate_config_structure({})
+        self.assertFalse(cfg["adspower_managed_cli_owned_page"])
+        self.assertEqual(cfg["adspower_kernel_version"], "")
+        cfg = validate_config_structure({"adspower_managed_cli_owned_page": True,
+                                         "adspower_kernel_version": "157"})
+        self.assertTrue(cfg["adspower_managed_cli_owned_page"])
+        self.assertEqual(cfg["adspower_kernel_version"], "157")
+        for bad in (157, "bad", "157;rm -rf", "1", "0000", None):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                validate_config_structure({"adspower_kernel_version": bad})
+
+
 
 if __name__ == "__main__":
     unittest.main()
