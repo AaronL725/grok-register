@@ -1,0 +1,36 @@
+name: AdsPower diagnostics contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'adspower_diagnostics.py'
+      - 'app_config.py'
+      - 'tests/test_adspower_diagnostics.py'
+      - '.github/workflows/adspower-diagnostics.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    name: Linux AMD64 offline diagnostics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Validate local diagnostic contract without vendor code or credentials
+        run: |
+          python -m unittest \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_legacy_config_defaults \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_capacity_validation \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_cli_and_credentials \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_key \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_present_does_not_mean_connected_and_never_returns_secret \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_real_path_lookup_does_not_execute_file

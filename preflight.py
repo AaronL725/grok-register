@@ -43,6 +43,9 @@ def _run_static_check(check, key, name, required, config):
 
 def _safe_error(error, config):
     message = str(error or type(error).__name__)
+    adspower_key = os.environ.get("ADS_API_KEY", "")
+    if adspower_key:
+        message = message.replace(adspower_key, "[REDACTED]")
     for key in (
         "duckmail_api_key", "yyds_api_key", "yyds_jwt",
         "cloudflare_api_key", "cloudmail_public_token",
@@ -419,6 +422,18 @@ def _check_grok2api_connection(config):
     return "远端服务可达（HTTP %s；未验证管理凭据）" % status
 
 
+def _check_adspower_prerequisites():
+    from adspower_diagnostics import inspect_local_prerequisites
+
+    diagnostic = inspect_local_prerequisites()
+    messages = {
+        "missing_dependency": "未找到 AdsPower CLI",
+        "missing_credentials": "未配置 ADS_API_KEY",
+        "unverified": "本地前提满足；运行时连接和会员权限尚未验证",
+    }
+    return _result("adspower", "AdsPower CLI", "WARN", False, messages[diagnostic["status"]])
+
+
 def run_health_checks(config, connectivity=False, log_callback=None):
     """Run offline checks, optionally followed by explicit read-only connectivity probes."""
     cfg = dict(config or {})
@@ -447,16 +462,8 @@ def run_health_checks(config, connectivity=False, log_callback=None):
         ),
     ]
     if cfg.get("adspower_enabled"):
-        from adspower_diagnostics import inspect_local_prerequisites
-
-        diagnostic = inspect_local_prerequisites()
-        messages = {
-            "missing_dependency": "未找到 AdsPower CLI",
-            "missing_credentials": "未配置 ADS_API_KEY",
-            "unverified": "本地前提满足；运行时连接和会员权限尚未验证",
-        }
-        checks.append(_result(
-            "adspower", "AdsPower CLI", "WARN", False, messages[diagnostic["status"]]
+        checks.append(_run_static_check(
+            _check_adspower_prerequisites, "adspower", "AdsPower CLI", False, cfg
         ))
     probes = {
         "browser": _check_browser_connection,

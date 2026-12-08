@@ -13,3 +13,7 @@ The administrator maintains the official runtime independently; see the [officia
 ## Outstanding acceptance criteria
 
 Real account permissions, Linux AMD64 runtime and versions, isolated container connectivity, authorized webpage operations, actual profile directory and vendor rate limits have not been verified. This preview is not a complete integration and does not claim a connected runtime or browser-operation support. Normal CI requires no secret.
+
+## CI acceptance scope
+
+The separate AdsPower diagnostics contract workflow verifies offline diagnostics on Linux AMD64 without installing or executing vendor programs or reading real credentials. The regular Tests workflow covers API, configuration, React contracts, and the disabled-by-default Docker path. Passing these checks does not verify official CLI installation, container compatibility or actual runtime connectivity.

@@ -287,10 +287,12 @@ def adspower_diagnostics(request: Request):
     _require_local_origin(request)
     cfg = _load_config_if_idle()
     if not cfg.get("adspower_enabled"):
-        return {"status": "disabled", "cli_present": None, "credentials_present": None}
-    from adspower_diagnostics import inspect_local_prerequisites
+        result = {"status": "disabled", "cli_present": None, "credentials_present": None}
+    else:
+        from adspower_diagnostics import inspect_local_prerequisites
 
-    return inspect_local_prerequisites()
+        result = inspect_local_prerequisites()
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
 @app.put("/api/config")
@@ -311,15 +313,20 @@ async def put_config(request: Request):
         if _maintenance_state is not None:
             raise HTTPException(status_code=409, detail="维护操作期间不能修改配置")
         engine.load_config()
-        candidate = dict(engine.config)
-        candidate.update(updates)
+        previous = dict(engine.config)
+        candidate = {**previous, **updates}
         try:
             validated = engine.validate_config_structure(candidate)
         except engine.ConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         engine.config.clear()
         engine.config.update(validated)
-        engine.save_config()
+        try:
+            engine.save_config()
+        except engine.ConfigError as exc:
+            engine.config.clear()
+            engine.config.update(previous)
+            raise HTTPException(status_code=500, detail="配置保存失败") from exc
         result = dict(engine.config)
     return {"ok": True, "config": result}
 
