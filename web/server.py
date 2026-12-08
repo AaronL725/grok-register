@@ -443,10 +443,11 @@ async def adspower_profiles(request: Request, page: int = Query(default=1, ge=1,
 @app.get("/api/adspower/sessions")
 async def adspower_sessions_list(request: Request):
     cfg = _require_adspower_enabled(request)
+    from adspower_runtime_process import ProcessError
     from adspower_sessions import SessionError, list_managed_sessions
     try:
         result = await run_in_threadpool(list_managed_sessions, cfg)
-    except SessionError as exc:
+    except (SessionError, ProcessError) as exc:
         raise HTTPException(status_code=409, detail=exc.status) from exc
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
@@ -460,11 +461,12 @@ async def adspower_sessions_action(request: Request):
             or payload.get("action") not in ("start", "stop")
             or type(payload.get("profile_id")) is not str):
         raise HTTPException(status_code=400, detail="必须确认要启动或关闭的已有浏览器环境")
+    from adspower_runtime_process import ProcessError
     from adspower_sessions import SessionError, start_managed_profile, stop_managed_profile
     try:
         handler = start_managed_profile if payload["action"] == "start" else stop_managed_profile
         result = await run_in_threadpool(handler, payload["profile_id"], cfg)
-    except SessionError as exc:
+    except (SessionError, ProcessError) as exc:
         raise HTTPException(status_code=409, detail=exc.status) from exc
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
