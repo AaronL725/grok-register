@@ -221,6 +221,7 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
         language={language} enabled={config.adspower_enabled === true}
         kernelVersion={typeof config.adspower_kernel_version === 'string' ? config.adspower_kernel_version : ''}
         ownedSmokeEnabled={config.adspower_managed_cli_owned_page === true}
+        sessionsEnabled={config.adspower_managed_cli_sessions === true}
         disabled={disabled || dirty.size > 0} />}
     </section>)}
   </div>
@@ -236,9 +237,9 @@ type AdsPowerDiagnostic = {
   checked_at?: string
 }
 
-function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, ownedSmokeEnabled }: {
+function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, ownedSmokeEnabled, sessionsEnabled }: {
   language: Language; enabled: boolean; disabled: boolean
-  kernelVersion: string; ownedSmokeEnabled: boolean
+  kernelVersion: string; ownedSmokeEnabled: boolean; sessionsEnabled: boolean
 }) {
   const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
   const [checking, setChecking] = useState(false)
@@ -252,6 +253,9 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
   const [catalogAccess, setCatalogAccess] = useState<string | null>(null)
+  const [managedSessions, setManagedSessions] = useState<{profiles: string[]; selected: string[]; capacity: number; count: number} | null>(null)
+  const [sessionBusy, setSessionBusy] = useState<string | null>(null)
+  const [sessionMessage, setSessionMessage] = useState('')
   const [kernelBusy, setKernelBusy] = useState(false)
   const [kernelMessage, setKernelMessage] = useState('')
   const [smokeBusy, setSmokeBusy] = useState(false)
@@ -279,6 +283,15 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       browser_cleanup_failed: ['浏览器测试后的环境关闭操作失败，请手动检查并关闭', 'Failed to close the browser profile after the test; inspect and close it manually'],
       kernel_installation_unverified: ['内核下载或安装尚未确认完成，请检查官方 CLI 环境', 'Kernel download or installation is not confirmed complete; inspect the official CLI environment'],
       invalid_kernel_version: ['请填写 Chrome 内核的 2–3 位版本号', 'Enter a 2–3 digit Chrome kernel version'],
+      managed_sessions_disabled: ['请先保存并启用本机会话管理选项', 'Enable and save local session management first'],
+      managed_profile_capacity_reached: ['已达到同时运行环境上限，请先关闭一个环境', 'Concurrent profile limit reached; close a managed profile first'],
+      profile_already_managed: ['此环境已由项目管理', 'This profile is already managed by the application'],
+      profile_not_managed: ['此环境不是由项目启动的，拒绝关闭', 'This profile was not launched by this application; refusing to close'],
+      managed_profiles_still_open: ['还有项目管理的浏览器环境在运行，请先逐个关闭', 'Close all application-managed profiles before stopping the CLI'],
+      managed_session_owner_changed: ['CLI 运行时已变化，无法安全接管旧环境', 'CLI runtime changed; cannot safely adopt old sessions'],
+      managed_session_state_unverified: ['无法验证本机环境管理记录，已拒绝操作', 'Cannot verify local session ownership record; operation blocked'],
+      profile_already_open: ['环境已在其他地方打开，拒绝接管', 'Profile is already open elsewhere; refusing to take over'],
+      runtime_ownership_unverified: ['无法确认项目本机独立运行时的归属', 'Cannot confirm ownership of the isolated CLI runtime'],
       authentication_not_enforced: ['独立 CLI 的 Local API 未强制校验凭证，已阻止读取环境和页面测试。官方设置是否对独立 CLI 生效尚待供应商确认。', 'Standalone CLI Local API does not enforce authentication; profile access and owned-page tests remain blocked. Vendor confirmation is required for secure standalone configuration.'],
       authentication_unverified: ['无法确认 Local API 安全校验，已阻止环境访问。', 'Local API authentication could not be verified; profile access is blocked.'],
     }
@@ -349,6 +362,31 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       setInstalling(false)
     }
   }
+  const refreshSessions = async () => {
+    if (!sessionsEnabled) return
+    try {
+      setManagedSessions(await api<{profiles: string[]; selected: string[]; capacity: number; count: number}>('/api/adspower/sessions'))
+    } catch (error) {
+      setManagedSessions(null)
+      setInstallationError(readableError(error))
+    }
+  }
+  const manageSession = async (profileId: string, action: 'start' | 'stop') => {
+    if (sessionBusy) return
+    setSessionBusy(profileId)
+    setSessionMessage('')
+    try {
+      await post('/api/adspower/sessions', {profile_id: profileId, action, confirm: true})
+      await refreshSessions()
+      setSessionMessage(action === 'start'
+        ? (zh ? '浏览器环境已启动' : 'Browser profile launched')
+        : (zh ? '浏览器环境已关闭' : 'Browser profile closed'))
+    } catch (error) {
+      setSessionMessage(readableError(error))
+    } finally {
+      setSessionBusy(null)
+    }
+  }
   const refreshRuntime = async () => {
     setInstallationError('')
     try {
@@ -363,6 +401,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       setProfiles([])
       setCatalogAccess(null)
       setInstallationError(readableError(error))
+    } finally {
+      await refreshSessions()
     }
   }
   const lifecycle = async (action: 'start' | 'stop') => {
@@ -433,6 +473,38 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       <button type="button" className="button button-quiet"
         disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
         onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
+    </div>}
+    {enabled && sessionsEnabled && !disabled && <div className="config-field">
+      <div className="toolbar-actions">
+        <strong>{zh ? '浏览器环境管理' : 'Browser profile sessions'}</strong>
+        <button type="button" className="button button-quiet" disabled={!!sessionBusy}
+          onClick={() => void refreshSessions()}>{zh ? '刷新会话' : 'Refresh sessions'}</button>
+      </div>
+      <p className="muted">{managedSessions
+        ? (zh ? '当前运行 ' : 'Currently running ') + managedSessions.count + ' / ' + managedSessions.capacity
+        : (zh ? '尚未读取本机环境状态' : 'Local session status not checked')}</p>
+      {managedSessions?.selected.map(profileId => {
+        const running = managedSessions.profiles.includes(profileId)
+        return <div key={profileId} className="toolbar-actions">
+          <span>{profileId} · {running ? (zh ? '项目已启动' : 'Managed') : (zh ? '未由项目启动' : 'Not managed')}</span>
+          <button type="button" className="button button-quiet" disabled={!!sessionBusy}
+            onClick={() => void manageSession(profileId, running ? 'stop' : 'start')}>
+            {sessionBusy === profileId
+              ? (zh ? '处理中…' : 'Working…')
+              : running ? (zh ? '关闭此环境' : 'Close profile') : (zh ? '启动此环境' : 'Open profile')}
+          </button>
+        </div>
+      })}
+      {managedSessions?.profiles.filter(p => !managedSessions.selected.includes(p)).map(profileId =>
+        <div key={profileId} className="toolbar-actions">
+          <span>{profileId} · {zh ? '已取消选择，但仍由项目启动' : 'No longer selected; still owned by app'}</span>
+          <button type="button" className="button button-quiet" disabled={!!sessionBusy}
+            onClick={() => void manageSession(profileId, 'stop')}>{zh ? '关闭此环境' : 'Close profile'}</button>
+        </div>)}
+      {sessionMessage && <p className="muted">{sessionMessage}</p>}
+      <p className="muted">{zh
+        ? '仅操作本机 CLI 及已保存的既有环境；不关闭外部启动的环境，不暴露 CDP 地址。'
+        : 'Only saved existing profiles in the verified local CLI; never closes externally opened profiles or exposes CDP addresses.'}</p>
     </div>}
     {enabled && ownedSmokeEnabled && !disabled && kernelVersion && <div className="toolbar-actions">
       <button type="button" className="button button-quiet"
