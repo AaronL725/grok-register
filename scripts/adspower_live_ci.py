@@ -18,7 +18,10 @@ _DENIAL_WORDS = ("api key mismatch", "authentication failed",
 
 
 class AcceptanceError(Exception):
-    pass
+    def __init__(self, status, controls=None):
+        super().__init__(status)
+        # Only fixed classifications, never provider payloads or secrets.
+        self.controls = controls
 
 
 class _NoRedirects(HTTPRedirectHandler):
@@ -82,8 +85,21 @@ def _is_valid_readonly_response(status, data):
     )
 
 
+def _classify_catalog_response(status, data):
+    if _is_denied(status, data):
+        return "denied"
+    if _is_valid_readonly_response(status, data):
+        return "accepted"
+    return "unverified"
+
+
 def verify(port, key, request_fn=_profile_catalog, pause=time.sleep):
-    """Require both negative controls to fail and the positive control to pass."""
+    """Complete all three read-only controls, then fail closed if any is unsafe.
+
+    In particular, the standalone runtime can accept missing authorization.
+    An early abort hid whether the invalid and configured keys were also
+    accepted, making subsequent vendor diagnosis unnecessarily ambiguous.
+    """
     if not key or not key.strip():
         raise AcceptanceError("missing_github_environment_secret")
     if not isinstance(port, int) or not 1024 <= port <= 65535:
@@ -91,16 +107,35 @@ def verify(port, key, request_fn=_profile_catalog, pause=time.sleep):
     invalid_key = secrets.token_hex(24)
     if invalid_key == key:
         raise AcceptanceError("invalid_negative_control")
-    for credential in (None, invalid_key):
-        status, data = request_fn(port, credential)
-        if not _is_denied(status, data):
-            if _is_valid_readonly_response(status, data):
-                raise AcceptanceError("authentication_not_enforced")
-            raise AcceptanceError("authentication_unverified")
-        pause(1.1)
-    status, data = request_fn(port, key)
-    if not _is_valid_readonly_response(status, data):
-        raise AcceptanceError("valid_credential_not_accepted")
+
+    controls = {}
+    probes = (
+        ("without_key", None),
+        ("invalid_key", invalid_key),
+        ("configured_key", key),
+    )
+    for index, (name, credential) in enumerate(probes):
+        try:
+            status, data = request_fn(port, credential)
+        except AcceptanceError as exc:
+            # An unavailable local runtime is not an authentication result.
+            if str(exc) == "local_api_unreachable":
+                raise
+            controls[name] = "unverified"
+        else:
+            controls[name] = _classify_catalog_response(status, data)
+        if index < len(probes) - 1:
+            pause(1.1)
+
+    if controls["without_key"] == "accepted" or controls["invalid_key"] == "accepted":
+        raise AcceptanceError("authentication_not_enforced", controls)
+    if controls["without_key"] != "denied" or controls["invalid_key"] != "denied":
+        raise AcceptanceError("authentication_unverified", controls)
+    if controls["configured_key"] == "denied":
+        raise AcceptanceError("valid_credential_not_accepted", controls)
+    if controls["configured_key"] != "accepted":
+        raise AcceptanceError("configured_access_unverified", controls)
+    return controls
 
 
 def classify_start_log(filename):
@@ -133,8 +168,14 @@ def main():
         verify(port, os.environ.get("ADS_API_KEY", ""))
     except (AcceptanceError, ValueError) as exc:
         code = str(exc) if isinstance(exc, AcceptanceError) else "invalid_port"
+        if isinstance(exc, AcceptanceError) and exc.controls:
+            controls = exc.controls
+            print("Read-only controls: without_key={}, invalid_key={}, configured_key={}".format(
+                controls["without_key"], controls["invalid_key"], controls["configured_key"]
+            ))
         print("AdsPower live acceptance: FAILED (" + code + ")")
         return 1
+    print("Read-only controls: without_key=denied, invalid_key=denied, configured_key=accepted")
     print("AdsPower live acceptance: PASS (local API enforces credentials on read-only profile catalog)")
     print("Cloud login and browser-kernel readiness are NOT verified by this test.")
     return 0

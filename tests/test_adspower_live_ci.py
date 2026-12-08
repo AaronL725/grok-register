@@ -38,12 +38,21 @@ class LiveAcceptanceTests(unittest.TestCase):
         ])
 
     def test_unprotected_local_api_fails_closed(self):
+        calls = []
         def fake_request(port, credential):
+            calls.append(credential)
             return 200, {"code": 0, "data": {"list": [{"private": "hidden"}]}}
-        with self.assertRaises(ci.AcceptanceError) as exc:
-            ci.verify(50327, "real-key", request_fn=fake_request, pause=lambda _: None)
+        with patch.object(ci.secrets, "token_hex", return_value="random-wrong-key"):
+            with self.assertRaises(ci.AcceptanceError) as exc:
+                ci.verify(50327, "real-key", request_fn=fake_request, pause=lambda _: None)
         self.assertEqual(str(exc.exception), "authentication_not_enforced")
+        self.assertEqual(calls, [None, "random-wrong-key", "real-key"])
+        self.assertEqual(exc.exception.controls, {
+            "without_key": "accepted", "invalid_key": "accepted",
+            "configured_key": "accepted",
+        })
         self.assertNotIn("hidden", str(exc.exception))
+        self.assertNotIn("real-key", str(exc.exception.controls))
 
     def test_generic_errors_do_not_count_as_denied(self):
         def fake_request(port, credential):
@@ -58,6 +67,41 @@ class LiveAcceptanceTests(unittest.TestCase):
         with self.assertRaises(ci.AcceptanceError) as exc:
             ci.verify(50327, "real-key", request_fn=fake_request, pause=lambda _: None)
         self.assertEqual(str(exc.exception), "valid_credential_not_accepted")
+
+    def test_negative_controls_distinguish_bad_key_after_all_three_probes(self):
+        seen = []
+        def fake_request(port, credential):
+            seen.append(credential)
+            if credential is None:
+                return 401, None
+            return 200, {"code": -1, "msg": "API Key mismatch"}
+        with patch.object(ci.secrets, "token_hex", return_value="random-wrong-key"):
+            with self.assertRaises(ci.AcceptanceError) as exc:
+                ci.verify(50327, "real-key", request_fn=fake_request, pause=lambda _: None)
+        self.assertEqual(seen, [None, "random-wrong-key", "real-key"])
+        self.assertEqual(str(exc.exception), "valid_credential_not_accepted")
+        self.assertEqual(exc.exception.controls, {
+            "without_key": "denied", "invalid_key": "denied",
+            "configured_key": "denied",
+        })
+
+    def test_unverified_positive_response_is_not_success(self):
+        def fake_request(port, credential):
+            if credential == "real-key":
+                return 200, {"code": 0, "msg": "OK"}
+            return 401, None
+        with self.assertRaises(ci.AcceptanceError) as exc:
+            ci.verify(50327, "real-key", request_fn=fake_request, pause=lambda _: None)
+        self.assertEqual(str(exc.exception), "configured_access_unverified")
+
+    def test_negative_controls_keep_one_request_per_second(self):
+        delays = []
+        def fake_request(port, credential):
+            if credential == "real-key":
+                return 200, {"code": 0, "data": {"list": []}}
+            return 403, None
+        ci.verify(50327, "real-key", request_fn=fake_request, pause=delays.append)
+        self.assertEqual(delays, [1.1, 1.1])
 
     def test_no_secret_fails_without_requests(self):
         called = []
