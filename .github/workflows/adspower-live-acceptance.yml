@@ -1,0 +1,74 @@
+name: AdsPower live runtime acceptance (manual only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorized:
+        description: "I have authorization to test this AdsPower account and accept quota usage"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  live-readonly:
+    if: ${{ inputs.authorized }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: adspower-acceptance
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Verify required account secret exists
+        env:
+          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
+        run: |
+          if [ -z "$ADS_API_KEY" ]; then
+            echo "Configure ADS_API_KEY in the adspower-acceptance environment before running" >&2
+            exit 1
+          fi
+      - name: Install official package without access to account secrets
+        run: npm install -g --no-audit --no-fund --ignore-scripts adspower-browser@latest >/dev/null
+
+      - name: Start vendor runtime and verify read-only account directory
+        env:
+          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          log_dir="$(mktemp -d)"
+          cleanup() {
+            ads stop >/dev/null 2>&1 || true
+            rm -rf "$log_dir"
+          }
+          trap cleanup EXIT
+
+          # This workflow is opt-in and runs only on an ephemeral GitHub runner.
+          ads start >"$log_dir/start.log" 2>&1
+          ads status >"$log_dir/status.log" 2>&1
+          ads get-browser-list '{"page":1,"limit":50}' >"$log_dir/list.log" 2>&1
+
+          python - "$log_dir/list.log" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          decoder = json.JSONDecoder()
+          for offset, char in enumerate(raw):
+              if char != "{":
+                  continue
+              try:
+                  parsed, _ = decoder.raw_decode(raw[offset:])
+              except ValueError:
+                  continue
+              if isinstance(parsed, dict) and isinstance(parsed.get("list"), list):
+                  print("Live account directory API verified; entries on first page:", len(parsed["list"]))
+                  break
+          else:
+              raise SystemExit("Account directory API could not be verified; private logs are not published")
+          PY

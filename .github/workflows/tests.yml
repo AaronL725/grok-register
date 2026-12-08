@@ -95,6 +95,11 @@ jobs:
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
+      - name: Validate optional AdsPower sidecar Compose configuration
+        env:
+          ADS_API_KEY: ci-placeholder-not-a-real-key
+        run: docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
+
       - name: Validate published image override
         run: |
           GROK_REGISTER_IMAGE=ghcr.io/aaronl725/grok-register:1.2.3 \
@@ -128,6 +133,9 @@ jobs:
           curl --fail --silent \
             --header "Origin: http://127.0.0.1:8092" \
             "http://127.0.0.1:8092/api/accounts?limit=1" >/dev/null
+          curl --fail --silent \
+            "http://127.0.0.1:8092/api/adspower/diagnostics" | jq -e \
+            '.status == "disabled" and .cli_present == null and .credentials_present == null'
           docker compose --project-name "$project" exec --no-TTY app test -f /app/LICENSE
           docker compose --project-name "$project" exec --no-TTY app test -f /app/config/config.json
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/grok-register.sqlite3

@@ -132,6 +132,7 @@ function invalidNumericFields(config: Config): ConfigField[] {
   return configGroups.flatMap(group => group.fields).filter(field => {
     if (field.kind !== 'number') return false
     const value = config[field.key]
+    if (field.nullable && value === null) return false
     return typeof value !== 'number' || !Number.isInteger(value)
       || (field.min != null && value < field.min)
       || (field.max != null && value > field.max)
@@ -181,7 +182,7 @@ function ConfigControl({ field, value, language, disabled, onChange }: {
       autoComplete={field.kind === 'password' ? 'new-password' : 'off'} spellCheck={false}
       onChange={event => {
         const raw = event.target.value
-        onChange(field.kind === 'number' ? (raw === '' ? '' : Number(raw)) : raw)
+        onChange(field.kind === 'number' ? (field.nullable && raw === '' ? null : (raw === '' ? '' : Number(raw))) : raw)
       }}
     />}
     {help && <small>{help}</small>}
@@ -215,7 +216,166 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
       <div className="config-grid">
         {group.fields.map(field => <ConfigControl key={field.key} field={field} value={config[field.key]} language={language} disabled={disabled} onChange={value => onChange(field.key, value)} />)}
       </div>
+      {group.id === 'adspower' && <AdsPowerDiagnostics
+        key={String(config.adspower_enabled) + ':' + String(config.adspower_profile_limit) + ':' + String(config.adspower_account_quota) + ':' + String(dirty.size > 0)}
+        language={language} enabled={config.adspower_enabled === true}
+        disabled={disabled || dirty.size > 0} />}
     </section>)}
+  </div>
+}
+
+type AdsPowerInstallPreview = { version: string; installed_version: string | null }
+
+type AdsPowerDiagnostic = {
+  managed_version?: string | null
+  status: 'disabled' | 'missing_dependency' | 'missing_credentials' | 'unverified'
+  cli_present: boolean | null
+  credentials_present: boolean | null
+  checked_at?: string
+}
+
+function AdsPowerDiagnostics({ language, enabled, disabled }: {
+  language: Language; enabled: boolean; disabled: boolean
+}) {
+  const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [preview, setPreview] = useState<AdsPowerInstallPreview | null>(null)
+  const [installationError, setInstallationError] = useState('')
+  const [installing, setInstalling] = useState(false)
+  const [runtime, setRuntime] = useState<string | null>(null)
+  const [cliStatus, setCliStatus] = useState<string | null>(null)
+  const [lifecycleBusy, setLifecycleBusy] = useState(false)
+  const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
+  const [smokeBusy, setSmokeBusy] = useState(false)
+  const [smokeMessage, setSmokeMessage] = useState('')
+  const zh = language === 'zh'
+  const labels = {
+    disabled: zh ? '未启用' : 'Disabled',
+    missing_dependency: zh ? '缺少 CLI' : 'CLI not found',
+    missing_credentials: zh ? '缺少凭证' : 'Credentials missing',
+    unverified: zh ? '本地前提满足；运行时连接未验证' : 'Local prerequisites present; runtime connection unverified',
+  }
+  const refresh = async () => {
+    setChecking(true)
+    setResult(null)
+    setFailed(false)
+    try {
+      setResult(await api<AdsPowerDiagnostic>('/api/adspower/diagnostics'))
+    } catch {
+      setFailed(true)
+    } finally {
+      setChecking(false)
+    }
+  }
+  useEffect(() => {
+    if (!enabled || disabled) return
+    let cancelled = false
+    void api<AdsPowerInstallPreview>('/api/adspower/install-preview')
+      .then(data => { if (!cancelled) { setPreview(data); setInstallationError('') } })
+      .catch(error => { if (!cancelled) setInstallationError(errorMessage(error)) })
+    return () => { cancelled = true }
+  }, [enabled, disabled])
+
+  const install = async () => {
+    if (!preview || installing) return
+    setInstalling(true)
+    setInstallationError('')
+    try {
+      await post('/api/adspower/install', { version: preview.version, confirm: true })
+      await refresh()
+      setPreview({ ...preview, installed_version: preview.version })
+    } catch (error) {
+      setInstallationError(errorMessage(error))
+    } finally {
+      setInstalling(false)
+    }
+  }
+  const refreshRuntime = async () => {
+    setInstallationError('')
+    try {
+      const cli = await api<{status: string}>('/api/adspower/cli-status')
+      setCliStatus(cli.status)
+      const state = await api<{status: string}>('/api/adspower/runtime-status')
+      setRuntime(state.status)
+      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>}>('/api/adspower/profiles')
+      setProfiles(listing.profiles)
+    } catch (error) {
+      setProfiles([])
+      setInstallationError(errorMessage(error))
+    }
+  }
+  const lifecycle = async (action: 'start' | 'stop') => {
+    if (lifecycleBusy) return
+    setLifecycleBusy(true)
+    setInstallationError('')
+    try {
+      await post('/api/adspower/cli-lifecycle', { action, confirm: true })
+      await refreshRuntime()
+    } catch (error) {
+      setInstallationError(errorMessage(error))
+    } finally {
+      setLifecycleBusy(false)
+    }
+  }
+  const testOwnedPage = async (profileId: string) => {
+    if (smokeBusy) return
+    setSmokeBusy(true)
+    setSmokeMessage('')
+    try {
+      await post('/api/adspower/smoke', { profile_id: profileId, confirm: true })
+      setSmokeMessage(zh ? '自有页面测试成功' : 'Owned-page smoke test passed')
+    } catch (error) {
+      setSmokeMessage(errorMessage(error))
+    } finally {
+      setSmokeBusy(false)
+    }
+  }
+  const presence = (value: boolean | null) => value === null
+    ? (zh ? '未检查' : 'Not checked')
+    : value ? (zh ? '存在' : 'Present') : (zh ? '缺失' : 'Missing')
+  return <div>
+    <p className="muted">{!enabled ? labels.disabled : failed
+      ? (zh ? '诊断请求失败' : 'Diagnostic request failed')
+      : result ? labels[result.status] : (zh ? '尚未检查；请先保存配置' : 'Not checked; save configuration first')}</p>
+    {enabled && result && <p className="muted">CLI: {presence(result.cli_present)} · ADS_API_KEY: {presence(result.credentials_present)} · {result.checked_at}
+      {result.managed_version ? ' · v' + result.managed_version : ''}</p>}
+    {enabled && preview && preview.installed_version !== preview.version && !disabled && <div className="config-field">
+      <p>{zh ? '检测到官方最新版' : 'Latest official release'}: {preview.version}</p>
+      <p className="muted">{zh ? '确认后将下载并安装至服务端专用用户目录；不会启动浏览器。' : 'Confirmation installs into a dedicated server-side user directory without launching a browser.'}</p>
+      <button className="button button-quiet" type="button" disabled={installing}
+        onClick={() => void install()}>{installing ? (zh ? '安装中…' : 'Installing…') : (zh ? '确认安装 AdsPower CLI ' : 'Confirm installation of AdsPower CLI ') + preview.version}</button>
+    </div>}
+    {enabled && preview && preview.installed_version === preview.version && <p className="muted">
+      {zh ? '已安装 CLI ' : 'CLI installed: '}{preview.version}{zh ? '；尚未验证运行时连接。' : '; runtime connectivity is unverified.'}</p>}
+    {enabled && !disabled && <div className="toolbar-actions">
+      <button className="button button-quiet" type="button" onClick={() => void refreshRuntime()}>
+        {zh ? '检查运行时与既有环境' : 'Check runtime and existing profiles'}
+      </button>
+      {runtime && <span className="muted">Local API: {runtime}</span>}
+      {cliStatus && <span className="muted">CLI: {cliStatus}</span>}
+      <button type="button" className="button button-quiet"
+        disabled={disabled || lifecycleBusy || cliStatus !== 'stopped'}
+        onClick={() => void lifecycle('start')}>{zh ? '确认启动 CLI' : 'Confirm CLI start'}</button>
+      <button type="button" className="button button-quiet"
+        disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
+        onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
+    </div>}
+    {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
+      <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
+      <button type="button" className="button button-quiet"
+        disabled={disabled || smokeBusy}
+        onClick={() => void testOwnedPage(profile.profile_id)}>
+        {zh ? '测试自有页面（已保存选择才可用）' : 'Test owned page (saved selection only)'}
+      </button>
+    </div>)}
+    {enabled && smokeMessage && <p className="muted">{smokeMessage}</p>}
+    {enabled && installationError && <p className="validation-error">{installationError}</p>}
+    <div className="toolbar-actions">
+      <button className="button button-quiet" type="button" disabled={!enabled || disabled || checking}
+        onClick={() => void refresh()}>{checking ? (zh ? '检查中' : 'Checking') : (zh ? '刷新本地诊断' : 'Refresh local diagnostics')}</button>
+      <a href="https://help.adspower.com/docs/api" target="_blank" rel="noreferrer">{zh ? '官方帮助' : 'Official help'}</a>
+    </div>
   </div>
 }
 

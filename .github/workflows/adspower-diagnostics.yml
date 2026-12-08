@@ -1,0 +1,127 @@
+name: AdsPower diagnostics contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'adspower_diagnostics.py'
+      - 'adspower_installer.py'
+      - 'adspower_runtime.py'
+      - 'adspower_runtime_process.py'
+      - 'tests/test_adspower_runtime_process.py'
+      - 'tests/test_adspower_study.py'
+      - 'scripts/adspower_study.py'
+      - 'tests/test_adspower_runtime.py'
+      - 'web/server.py'
+      - 'frontend/src/app/App.tsx'
+      - 'app_config.py'
+      - 'tests/test_adspower_diagnostics.py'
+      - 'tests/test_adspower_installer.py'
+      - 'tests/test_adspower_web.py'
+      - '.github/workflows/adspower-diagnostics.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    name: Linux AMD64 offline diagnostics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Validate local diagnostic contract without vendor code or credentials
+        run: |
+          python -m unittest \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_legacy_config_defaults \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_capacity_validation \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_cli_and_credentials \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_missing_key \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_present_does_not_mean_connected_and_never_returns_secret \
+            tests.test_adspower_diagnostics.AdsPowerDiagnosticsTests.test_real_path_lookup_does_not_execute_file
+          python -m unittest -q tests.test_adspower_installer tests.test_adspower_runtime tests.test_adspower_runtime_process tests.test_adspower_study
+
+  package-install:
+    name: Linux AMD64 npm package installation (isolated)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Resolve and install the current published package without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          prefix="$(mktemp -d)"
+          trap 'rm -rf "$prefix"' EXIT
+          registry=https://registry.npmjs.org/
+          version="$(npm view --registry="$registry" adspower-browser@latest version)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected latest version format; inspect the npm release manually" >&2
+            exit 1
+          fi
+          echo "Testing published version: $version"
+          npm install --prefix "$prefix" --registry="$registry" --ignore-scripts --no-audit --no-fund --save-exact "adspower-browser@$version"
+          node - "$prefix" "$version" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const assert = require('node:assert/strict');
+          const [prefix, version] = process.argv.slice(2);
+          const root = path.join(prefix, 'node_modules', 'adspower-browser');
+          const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+          assert.equal(pkg.name, 'adspower-browser');
+          assert.equal(pkg.version, version);
+          const entry = path.resolve(root, pkg.bin['adspower-browser']);
+          assert.ok(entry.startsWith(root + path.sep));
+          assert.ok(fs.statSync(entry).isFile());
+          assert.equal(fs.realpathSync(path.join(prefix, 'node_modules', '.bin', 'adspower-browser')), fs.realpathSync(entry));
+          console.log('Package files and CLI entry verified: ' + pkg.version);
+          NODE
+
+  installer-e2e:
+    name: Linux AMD64 confirmed installer integration (ephemeral)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install using the application installer in an isolated temp directory
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          import adspower_installer as installer
+
+          with tempfile.TemporaryDirectory() as directory:
+              with patch.object(installer, "install_root", return_value=Path(directory)):
+                  version = installer.preview_latest()["version"]
+                  result = installer.install_confirmed(version)
+                  assert result == {"version": version, "installed": True}
+                  assert installer.installed_version() == version
+                  assert installer.managed_binary().is_file()
+                  print("Real installer package installation verified: " + version)
+                  import adspower_runtime_process as process
+                  with patch.object(process, "runtime_home", return_value=Path(directory) / "runtime-home"):
+                      current = process.status()
+                      assert current["status"] == "stopped", current
+                      print("Official CLI status executable verified in isolated HOME")
+          PY

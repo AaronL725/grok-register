@@ -1,0 +1,48 @@
+# AdsPower CLI 可选独立集成（实验性）
+
+该功能提供本地诊断、显式确认后的 CLI 安装与启停、既有环境目录查询，以及人工选择环境的自有页面冒烟测试。与现有 Chromium 注册、重新认证和 CPA 流程完全隔离，不提供自动环境轮换。默认关闭，默认 Docker 镜像不增加任何依赖。
+
+在 WebUI 配置中心的 AdsPower CLI 区域保存配置后，可以手动刷新本地诊断。检查服务端 PATH 或专用安装目录中是否存在官方 CLI，以及环境变量 `ADS_API_KEY` 是否非空。不会返回密钥或可执行文件路径。密钥不要写入 JSON 或提交 GitHub。即使两项都存在，状态仍是“运行时连接未验证”。
+
+- `adspower_enabled`：默认 false，启用独立诊断与人工管理入口。
+- `adspower_profile_limit`：默认 1，可人工选定的既有环境数量上限；不表示真实会员配额。
+- `adspower_account_quota`：默认 null，未核实的会员容量；若人工核实，管理上限不得超过该值。
+- `adspower_profile_ids`：默认空字符串，手动输入的既有环境 ID（逗号分隔）；只有保存后才允许自有页面测试。
+
+官方运行时由管理员在独立环境中维护，参见 [官方文档](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)。不要将运行时管理接口暴露到互联网。
+
+## 未完成的实机验收
+
+普通 CI 已在 Linux AMD64 上安装并执行过真实 CLI 的 `status` 命令，但**未启动真实登录态运行时**。会员 API 权限、浏览器内核、实际既有环境目录、真实 CDP 连接与可选侧车容器仍须在授权账号下验收。API 的成功状态不等于浏览器内核与会员权限已验证；普通 PR CI 不使用密钥。
+
+## CI 验收范围
+
+独立的 AdsPower diagnostics contract 工作流包含本地诊断契约测试，以及隔离的 Linux AMD64 / Node.js 22 npm 软件包安装检查。后者仅解析官方 npm latest 标签，安装此次解析的确切版本（禁用生命周期脚本），验证包版本和入口文件；独立的安装器端到端 Job 也会在无密钥环境执行一次 `status`，但不启动真实服务，不读取真实凭证，也不将软件包复制至项目镜像。常规 Tests 工作流覆盖 API、配置校验、React 契约与 Docker 默认关闭路径。上述检查通过证明对应软件包可安装、CLI 的离线 `status` 可执行且本地诊断契约有效，不等于浏览器内核、运行时初始化、独立容器兼容性或真实连接通过。在本机运行的 WebUI 中启用并保存配置后，可查询 npm 官方最新稳定版，明确点击确认才会安装。此操作需要服务端预先安装 Node.js/npm，且仅支持 Linux AMD64 本机直接访问；默认 Docker 容器缺少 Node.js，因此不会自动安装。安装到当前服务用户的 ~/.local/share/grok-register/adspower-cli，按版本隔离，成功后原子切换 active 链接；不会提权、启动浏览器、调用第三方注册接口或自动调度环境。远程代理 WebUI 禁止此安装入口。既有环境的只读目录与自有页面手动验收入口已实现，但尚未完成真实账号验收。
+
+## 独立运行时和人工环境管理（实验）
+
+管理员先在服务同一网络命名空间内独立启动官方 CLI（例如官方的 `ads start`），仅供自有或已授权网页使用。配置 `ADS_API_KEY` 与可选 `ADS_LOCAL_API_PORT`（默认 50325）。本项目只访问 `127.0.0.1`，不会通过代理传输密钥。禁用功能时不访问供应商服务。
+
+WebUI 可刷新 `/status` 和实际既有环境目录；保存 `adspower_profile_ids`（逗号分隔、必须是真实 ID、数量不超过管理上限）后，明确点击可运行单个环境的自有 data: HTML 页面验证。测试只在该环境未打开时执行，始终互斥，结束关闭本轮打开的环境。此操作会启动浏览器并可能使用会员额度，请在确认官方内核已安装且环境可用后执行。不会创建、删除、刷新指纹、轮换代理、自动分配到注册 Worker 或打开第三方注册网页。页面调度状态只在当前 Python 进程中有效；多 Web Worker/跨服务器并行需要独立的协调器，不在本实验范围内。
+
+供应商 Local API 返回完整环境配置可能包含敏感字段；项目 API 只输出 ID、名称和组名称。真实连接、内核及会员权限必须在真实环境人工验收，Mock CI 不代表已通过。
+
+## 独立 CLI 的显式启动与停止
+
+本机 WebUI 可以在用户确认后启动或停止已安装的 CLI。CLI 使用独立、权限为 0700 的运行时 HOME，使供应商 PID 文件与其他安装隔离；API Key 不放在命令行中，也不会从 WebUI 返回。CLI 运行时可能按官方逻辑写入凭证文件、检查软件更新、下载内核，应在独立服务用户或隔离容器中运行。启动和停止之后会二次检查 CLI 状态，不能仅以进程退出码判定已成功。当前测试程序使用单一 Python 后端 Worker，内存互斥锁不是跨进程调度器。
+
+## 独立容器研究环境
+
+提供可选的 `compose.adspower.yaml`：仅在明确使用 `-f compose.yaml -f compose.adspower.yaml --profile adspower` 时创建官方 `adspower/adspower-cli:latest` 侧车容器。通过共享网络命名空间使两个容器都使用 `127.0.0.1:50325`，不公开 AdsPower 管理端口、不挂载 Docker Socket，不修改默认 Docker 构建。使用前在运行环境配置 `ADS_API_KEY`（不要提交到 GitHub）：
+
+```bash
+ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
+```
+
+上述命令仅校验配置，不启动或消费会员额度。真实运行时需另外执行 `up`，此处尚未经过官方容器实机验收。Docker Compose 环境变量对拥有 Docker 管理权限者可见，因此只用于可信主机。侧车模式依赖官方镜像运行环境，WebUI 中本机直接安装/启停入口不适用于跨容器管理；服务侧可通过共享回环网络进行只读状态和环境查询。
+
+## 不通过 WebUI 的容器内验收
+
+可使用 `python -m scripts.adspower_study status` 检查已启动的 Local API，使用 `python -m scripts.adspower_study list` 查询脱敏的既有环境目录。保存 `adspower_profile_ids` 后，可通过 `python -m scripts.adspower_study smoke 环境ID --confirm` 人工发起仅面向自有 data: 页面的一次浏览器测试。容器研究环境可使用 `docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower exec app python -m scripts.adspower_study list`。这些命令在真实授权账号上可能消费 API 额度，普通 CI 不执行。
+
+另提供仅手动触发的 `adspower-live-acceptance.yml`，用于官方 CLI 启动及真实账号环境列表的只读验收。它需要仓库 GitHub Environment `adspower-acceptance` 中的密钥 `ADS_API_KEY`，且必须由持有许可的账号管理员主动触发。该工作流只输出第一页数量，不保存或发布环境内容。GitHub 的 `workflow_dispatch` 需要工作流先在默认分支存在；PR 期间不应把真实密钥注入 PR CI。本 PR 不声称已经完成此项真实验收。

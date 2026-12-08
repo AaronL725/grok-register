@@ -1,0 +1,152 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app_config import DEFAULT_CONFIG
+from web import server
+
+
+class AdsPowerWebTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(server.app)
+
+    def tearDown(self):
+        self.client.close()
+
+    def test_disabled_route_never_inspects_cli(self):
+        with patch.object(server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)), patch(
+            "adspower_diagnostics.inspect_local_prerequisites"
+        ) as inspect:
+            response = self.client.get("/api/adspower/diagnostics")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json(), {
+            "status": "disabled", "cli_present": None, "credentials_present": None,
+        })
+        inspect.assert_not_called()
+
+    def test_enabled_route_returns_only_local_prerequisites(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True)
+        with patch.object(server, "_load_config_if_idle", return_value=cfg), patch(
+            "adspower_diagnostics.shutil.which", return_value="/private/bin/adspower-browser"
+        ), patch.dict("os.environ", {"ADS_API_KEY": "test-secret"}):
+            response = self.client.get("/api/adspower/diagnostics")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json()["status"], "unverified")
+        self.assertTrue(response.json()["credentials_present"])
+        self.assertNotIn("test-secret", response.text)
+        self.assertNotIn("/private/bin", response.text)
+
+    def test_foreign_origin_does_not_trigger_diagnostics(self):
+        with patch.object(server, "_load_config_if_idle") as load:
+            response = self.client.get("/api/adspower/diagnostics", headers={
+                "Origin": "https://attacker.example",
+            })
+        self.assertEqual(response.status_code, 403)
+        load.assert_not_called()
+
+    def test_installer_rejects_nonlocal_client(self):
+        response = self.client.get("/api/adspower/install-preview")
+        self.assertEqual(response.status_code, 403)
+
+    def test_installer_requires_enabled_feature(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)
+        ), patch("adspower_installer.preview_latest") as preview:
+            response = self.client.get("/api/adspower/install-preview")
+        self.assertEqual(response.status_code, 409)
+        preview.assert_not_called()
+
+    def test_installer_requires_confirmation(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_installer.install_confirmed") as install:
+            response = self.client.post("/api/adspower/install", json={
+                "version": "2.1.7", "confirm": False,
+            })
+        self.assertEqual(response.status_code, 400)
+        install.assert_not_called()
+
+    def test_confirmed_install_delegates_to_independent_installer(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_installer.install_confirmed", return_value={
+            "installed": True, "version": "2.1.7",
+        }) as install:
+            response = self.client.post("/api/adspower/install", json={
+                "version": "2.1.7", "confirm": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["version"], "2.1.7")
+        install.assert_called_once_with("2.1.7")
+
+    def test_profile_catalog_rejects_disabled_feature(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)
+        ), patch("adspower_runtime.AdsPowerLocalApi.profiles") as list_profiles:
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 409)
+        list_profiles.assert_not_called()
+
+    def test_profile_catalog_exposes_only_sanitized_metadata(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime.AdsPowerLocalApi.profiles", return_value={
+            "profiles": [{"profile_id": "test_1", "name": "Owned site", "group_name": ""}],
+            "count": 1, "page": 1, "total": 1
+        }):
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["profiles"][0]["profile_id"], "test_1")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_smoke_requires_explicit_selection(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime.smoke_owned_page") as smoke:
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": False, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 400)
+        smoke.assert_not_called()
+
+    def test_cli_lifecycle_needs_explicit_confirmation(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime_process.start_confirmed") as start:
+            response = self.client.post("/api/adspower/cli-lifecycle", json={
+                "confirm": False, "action": "start",
+            })
+        self.assertEqual(response.status_code, 400)
+        start.assert_not_called()
+
+    def test_cli_start_returns_only_sanitized_status(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime_process.start_confirmed", return_value={
+            "status": "running", "port": 50325
+        }):
+            response = self.client.post("/api/adspower/cli-lifecycle", json={
+                "confirm": True, "action": "start",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "running")
+
+    def test_failed_config_save_restores_previous_settings(self):
+        previous = dict(DEFAULT_CONFIG)
+        with patch.dict(server.engine.config, previous, clear=True), patch.dict(
+            server._job_state, {"running": False}
+        ), patch.object(server, "_maintenance_state", None), patch.object(
+            server.engine, "load_config"
+        ), patch.object(
+            server.engine, "save_config", side_effect=server.engine.ConfigError("disk full")
+        ):
+            response = self.client.put("/api/config", json={"adspower_enabled": True})
+            self.assertEqual(server.engine.config, previous)
+        self.assertEqual(response.status_code, 500)
+
+
+if __name__ == "__main__":
+    unittest.main()

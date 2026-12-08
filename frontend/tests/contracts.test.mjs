@@ -48,6 +48,27 @@ test('numeric configuration inputs preserve empty values and validate ranges', a
   assert.match(app, /invalidNumbers\.length > 0/)
 })
 
+test('AdsPower diagnostics stay opt-in and use a nullable capacity', async () => {
+  const app = await read('../src/app/App.tsx')
+  assert.ok(app.includes('/api/adspower/diagnostics'))
+  assert.ok(app.includes("field.nullable && raw === '' ? null"))
+  assert.ok(app.includes('disabled={!enabled || disabled || checking}'))
+  assert.ok(app.includes('disabled={disabled || dirty.size > 0}'))
+  const fields = await read('../src/app/configFields.ts')
+  assert.ok(fields.includes("number('adspower_account_quota'"))
+  assert.ok(!fields.includes("secret('ADS_API_KEY'"))
+})
+
+test('AdsPower runtime and explicit owned-page smoke stay separate from registration', async () => {
+  const app = await read('../src/app/App.tsx')
+  for (const path of ['/api/adspower/runtime-status', '/api/adspower/profiles', '/api/adspower/smoke']) {
+    assert.ok(app.includes(path))
+  }
+  assert.ok(app.includes('profile_id: profileId, confirm: true'))
+  assert.ok(app.includes('/api/adspower/cli-lifecycle'))
+  assert.ok(app.includes('/api/adspower/cli-status'))
+})
+
 test('settings cannot be edited while a configuration save is in flight', async () => {
   const app = await read('../src/app/App.tsx')
   assert.ok(app.includes('disabled={isBusy || saving || configLoading || !configLoaded}'))

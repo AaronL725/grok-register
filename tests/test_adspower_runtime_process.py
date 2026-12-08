@@ -1,0 +1,101 @@
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import adspower_runtime_process as runtime
+
+
+class ProcessTests(unittest.TestCase):
+    def test_private_home_and_no_key_in_command_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "cli"
+            binary.write_text("stub")
+            output = Mock(returncode=0, stdout="[i] Adspower program is not running")
+            with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
+                runtime, "runtime_home", return_value=Path(directory) / "private"
+            ), patch("subprocess.run", return_value=output) as run, patch.dict(
+                "os.environ", {"ADS_API_KEY": "my-secret"}, clear=False
+            ):
+                self.assertEqual(runtime.status(), {"status": "stopped"})
+            arguments = run.call_args.args[0]
+            self.assertEqual(arguments, [str(binary), "status"])
+            self.assertNotIn("my-secret", arguments)
+            self.assertEqual(run.call_args.kwargs["env"]["HOME"], str(Path(directory) / "private"))
+            self.assertEqual((Path(directory) / "private").stat().st_mode & 0o777, 0o700)
+
+    def test_known_status_variants(self):
+        with patch.object(runtime, "_cli", return_value="[i] Adspower program is running at:\n - http://local.adspower.net:50325"):
+            self.assertEqual(runtime.status(), {"status": "running", "port": 50325})
+        with patch.object(runtime, "_cli", return_value="unexpected output"):
+            self.assertEqual(runtime.status(), {"status": "unverified"})
+
+    def test_start_requires_key_and_stopped_state(self):
+        with patch.dict("os.environ", {"ADS_API_KEY": ""}):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.start_confirmed()
+        self.assertEqual(exc.exception.status, "missing_credentials")
+        with patch.dict("os.environ", {"ADS_API_KEY": "secret"}), patch.object(
+            runtime, "status", return_value={"status": "running", "port": 50325}
+        ), patch.object(runtime, "_cli") as cli:
+            with self.assertRaises(runtime.ProcessError):
+                runtime.start_confirmed()
+        cli.assert_not_called()
+
+    def test_explicit_start_checks_status_after_execution(self):
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", side_effect=[{"status": "stopped"}, {"status": "running", "port": 50400}]
+        ), patch.object(runtime, "_cli", return_value="") as cli:
+            result = runtime.start_confirmed()
+        self.assertEqual(result["port"], 50400)
+        cli.assert_called_once_with("start", timeout=90)
+
+    def test_concurrent_start_and_stop_are_serialized(self):
+        first_started = threading.Event()
+        release_first = threading.Event()
+        statuses = iter([
+            {"status": "stopped"},
+            {"status": "running", "port": 50325},
+            {"status": "running", "port": 50325},
+            {"status": "stopped"},
+        ])
+        calls = []
+        def cli(command, timeout=15):
+            calls.append(command)
+            if command == "start":
+                first_started.set()
+                self.assertTrue(release_first.wait(timeout=4))
+            return ""
+        errors = []
+        def run(fn):
+            try:
+                fn()
+            except Exception as exc:
+                errors.append(exc)
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", side_effect=lambda: next(statuses)
+        ), patch.object(runtime, "_cli", side_effect=cli):
+            start = threading.Thread(target=run, args=(runtime.start_confirmed,))
+            stop = threading.Thread(target=run, args=(runtime.stop_confirmed,))
+            start.start()
+            self.assertTrue(first_started.wait(timeout=4))
+            stop.start()
+            self.assertFalse(any(cmd == "stop" for cmd in calls))
+            release_first.set()
+            start.join(timeout=4)
+            stop.join(timeout=4)
+        self.assertFalse(errors)
+        self.assertEqual(calls, ["start", "stop"])
+
+    def test_stop_does_not_run_when_already_stopped(self):
+        with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
+            runtime, "_cli"
+        ) as cli:
+            with self.assertRaises(runtime.ProcessError):
+                runtime.stop_confirmed()
+        cli.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

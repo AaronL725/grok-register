@@ -282,6 +282,143 @@ def get_config():
     return {"ok": True, "config": _load_config_if_idle()}
 
 
+@app.get("/api/adspower/diagnostics")
+def adspower_diagnostics(request: Request):
+    _require_local_origin(request)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        result = {"status": "disabled", "cli_present": None, "credentials_present": None}
+    else:
+        from adspower_diagnostics import inspect_local_prerequisites
+
+        result = inspect_local_prerequisites()
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+def _require_local_installer(request: Request, write=False) -> None:
+    """Installation is never available through a public/reverse-proxied WebUI."""
+    _require_local_origin(request)
+    if (request.url.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or request.client is None
+            or request.client.host not in {"127.0.0.1", "::1"}):
+        raise HTTPException(status_code=403, detail="只能通过服务器本机 WebUI 安装")
+    if write and request.headers.get("origin") != (
+            f"{request.url.scheme}://{request.url.netloc}"):
+        raise HTTPException(status_code=403, detail="安装必须由同源页面确认")
+
+
+@app.get("/api/adspower/install-preview")
+def adspower_install_preview(request: Request):
+    _require_local_installer(request)
+    if not _load_config_if_idle().get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    from adspower_installer import InstallError, preview_latest
+
+    try:
+        result = preview_latest()
+    except InstallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/install")
+async def adspower_install(request: Request):
+    _require_local_installer(request, write=True)
+    body = await request.json()
+    if not isinstance(body, dict) or body.get("confirm") is not True or type(body.get("version")) is not str:
+        raise HTTPException(status_code=400, detail="需要确认安装的官方最新版本")
+    if not _load_config_if_idle().get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    from adspower_installer import InstallError, install_confirmed
+
+    try:
+        result = await run_in_threadpool(install_confirmed, body["version"])
+    except InstallError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+def _require_adspower_enabled(request: Request):
+    _require_local_installer(request)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    return cfg
+
+
+@app.get("/api/adspower/cli-status")
+async def adspower_cli_status(request: Request):
+    _require_adspower_enabled(request)
+    from adspower_runtime_process import ProcessError, status
+
+    try:
+        result = await run_in_threadpool(status)
+    except ProcessError as exc:
+        result = {"status": exc.status}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/cli-lifecycle")
+async def adspower_cli_lifecycle(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    body = await request.json()
+    if not isinstance(body, dict) or body.get("confirm") is not True or body.get("action") not in {"start", "stop"}:
+        raise HTTPException(status_code=400, detail="必须明确确认启动或停止独立 CLI")
+    from adspower_runtime_process import ProcessError, start_confirmed, stop_confirmed
+
+    try:
+        result = await run_in_threadpool(start_confirmed if body["action"] == "start" else stop_confirmed)
+    except ProcessError as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/adspower/runtime-status")
+async def adspower_runtime_status(request: Request):
+    _require_adspower_enabled(request)
+    from adspower_runtime import AdsPowerLocalApi, RuntimeErrorLocal
+
+    try:
+        result = await run_in_threadpool(lambda: AdsPowerLocalApi().status())
+    except RuntimeErrorLocal as exc:
+        result = {"status": exc.status, "authenticated": False}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/adspower/profiles")
+async def adspower_profiles(request: Request, page: int = Query(default=1, ge=1, le=1000)):
+    cfg = _require_adspower_enabled(request)
+    from adspower_runtime import AdsPowerLocalApi, RuntimeErrorLocal, selected_profile_ids
+
+    try:
+        result = await run_in_threadpool(lambda: AdsPowerLocalApi().profiles(page))
+    except RuntimeErrorLocal as exc:
+        raise HTTPException(status_code=503, detail=exc.status) from exc
+    result["selected"] = selected_profile_ids(cfg)
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/adspower/smoke")
+async def adspower_smoke(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled"):
+        raise HTTPException(status_code=409, detail="AdsPower CLI 功能未启用")
+    payload = await request.json()
+    if not isinstance(payload, dict) or payload.get("confirm") is not True or type(payload.get("profile_id")) is not str:
+        raise HTTPException(status_code=400, detail="必须手动确认所选环境的自有页面测试")
+    from adspower_runtime import RuntimeErrorLocal, smoke_owned_page
+
+    try:
+        result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
+    except RuntimeErrorLocal as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.put("/api/config")
 async def put_config(request: Request):
     _require_local_origin(request)
@@ -300,15 +437,20 @@ async def put_config(request: Request):
         if _maintenance_state is not None:
             raise HTTPException(status_code=409, detail="维护操作期间不能修改配置")
         engine.load_config()
-        candidate = dict(engine.config)
-        candidate.update(updates)
+        previous = dict(engine.config)
+        candidate = {**previous, **updates}
         try:
             validated = engine.validate_config_structure(candidate)
         except engine.ConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         engine.config.clear()
         engine.config.update(validated)
-        engine.save_config()
+        try:
+            engine.save_config()
+        except engine.ConfigError as exc:
+            engine.config.clear()
+            engine.config.update(previous)
+            raise HTTPException(status_code=500, detail="配置保存失败") from exc
         result = dict(engine.config)
     return {"ok": True, "config": result}
 

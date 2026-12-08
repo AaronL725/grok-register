@@ -1,6 +1,7 @@
 """负责应用配置的默认值、加载保存、规范化和运行前校验。"""
 import json
 import os
+import re
 import tempfile
 import urllib.parse
 
@@ -24,6 +25,10 @@ DEFAULT_CONFIG = {
     "cloudmail_path_messages": "/api/public/emailList",
     "outlook_accounts_file": "./output/mailboxes/outlook-accounts.txt",
     "database_path": "./data/grok-register.sqlite3",
+    "adspower_enabled": False,
+    "adspower_profile_limit": 1,
+    "adspower_account_quota": None,
+    "adspower_profile_ids": "",
     "proxy_mode": "auto",
     "proxy": "",
     "proxy_fallback": "none",
@@ -130,9 +135,23 @@ def validate_config_structure(raw):
         "cpa_mint_cookie_inject", "multi_thread_enabled",
         "proxy_pool_probe_dual_stack", "proxy_pool_persist_health",
         "proxy_pool_subscription_public_only", "proxy_pool_preflight_enabled",
+        "adspower_enabled",
     )
     for key in bool_keys:
         cfg[key] = _require_bool(cfg, key)
+    # Match the integer range that the JSON-based WebUI can represent exactly.
+    max_safe_integer = 2**53 - 1
+    limit = _require_int(cfg, "adspower_profile_limit", 1, max_safe_integer)
+    if cfg["adspower_account_quota"] is not None:
+        quota = _require_int(cfg, "adspower_account_quota", 1, max_safe_integer)
+        if limit > quota:
+            raise ConfigError("adspower_profile_limit 不能超过 adspower_account_quota")
+    chosen = [item.strip() for item in cfg["adspower_profile_ids"].split(",") if item.strip()] if isinstance(cfg["adspower_profile_ids"], str) else []
+    if (not isinstance(cfg["adspower_profile_ids"], str)
+            or len(chosen) != len(set(chosen)) or len(chosen) > limit
+            or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", item) for item in chosen)):
+        raise ConfigError("adspower_profile_ids 必须是未重复的既有环境 ID，数量不能超过管理上限")
+    cfg["adspower_profile_ids"] = ",".join(chosen)
     cfg["register_count"] = _require_int(cfg, "register_count", 1, 2500)
     cfg["multi_thread_workers"] = _require_int(cfg, "multi_thread_workers", 1, 8)
     cfg["proxy_pool_refresh_interval_sec"] = _require_int(cfg, "proxy_pool_refresh_interval_sec", 0, 86400)
