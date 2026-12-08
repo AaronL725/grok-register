@@ -1,4 +1,5 @@
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import unittest
 from unittest.mock import patch
@@ -60,6 +61,50 @@ class AdsPowerRuntimeTests(unittest.TestCase):
         with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
             client.profiles()
         self.assertEqual(exc.exception.status, "missing_credentials")
+
+    def test_real_loopback_http_contract(self):
+        observed = []
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+            def do_GET(self):
+                observed.append((self.path, self.headers.get("Authorization")))
+                payload = {"code": 0, "data": {"list": []}}
+                data = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            def do_POST(self):
+                observed.append((self.path, self.headers.get("Authorization")))
+                payload = {"code": 0, "data": {"list": [
+                    {"profile_id": "real_id", "name": "Study", "password": "HIDDEN"}
+                ], "total": 1}}
+                data = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            client = runtime.AdsPowerLocalApi(api_key="only-test", port=server.server_port)
+            with patch.object(runtime, "_MIN_REQUEST_INTERVAL", 0):
+                self.assertEqual(client.status()["status"], "reachable")
+                listed = client.profiles()
+            self.assertEqual(listed["profiles"], [
+                {"profile_id": "real_id", "name": "Study", "group_name": ""}
+            ])
+            self.assertNotIn("HIDDEN", json.dumps(listed))
+            self.assertEqual(observed, [
+                ("/status", "Bearer only-test"),
+                ("/api/v2/browser-profile/list", "Bearer only-test"),
+            ])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_scheduler_exclusive_and_releases_on_failure(self):
         manager = runtime.ProfileScheduler()

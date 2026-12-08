@@ -82,6 +82,36 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.json()["version"], "2.1.7")
         install.assert_called_once_with("2.1.7")
 
+    def test_profile_catalog_rejects_disabled_feature(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)
+        ), patch("adspower_runtime.AdsPowerLocalApi.profiles") as list_profiles:
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 409)
+        list_profiles.assert_not_called()
+
+    def test_profile_catalog_exposes_only_sanitized_metadata(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime.AdsPowerLocalApi.profiles", return_value={
+            "profiles": [{"profile_id": "test_1", "name": "Owned site", "group_name": ""}],
+            "count": 1, "page": 1, "total": 1
+        }):
+            response = self.client.get("/api/adspower/profiles")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["profiles"][0]["profile_id"], "test_1")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_smoke_requires_explicit_selection(self):
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime.smoke_owned_page") as smoke:
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": False, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 400)
+        smoke.assert_not_called()
+
     def test_cli_lifecycle_needs_explicit_confirmation(self):
         with patch.object(server, "_require_local_installer"), patch.object(
             server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)

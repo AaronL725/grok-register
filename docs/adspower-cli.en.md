@@ -29,3 +29,13 @@ The vendor response may contain sensitive browser configuration. The project exp
 ## Explicit CLI start and stop
 
 The local WebUI can start or stop an installed CLI only after user confirmation. A private 0700 runtime HOME separates vendor PID files from other installations. The API key is not passed via command-line arguments or exposed to the WebUI. The vendor runtime may write credential files, check for updates or download kernels under its own implementation. Operate it as a separate service account or isolated container. The backend checks status again after start and stop rather than trusting the CLI exit code. In-memory scheduling requires a single Python backend worker and is not a distributed scheduler.
+
+## Optional isolated container research setup
+
+An optional `compose.adspower.yaml` overlay defines an official `adspower/adspower-cli:latest` sidecar, only when explicitly invoking `-f compose.yaml -f compose.adspower.yaml --profile adspower`. It shares the app's network namespace so both can access `127.0.0.1:50325`, without publishing the management port or mounting the Docker socket. The default Docker image and Compose invocation are unchanged. Set `ADS_API_KEY` outside the repository and run the command below to validate configuration only:
+
+```bash
+ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
+```
+
+Starting the vendor container requires a separate explicit `up` and actual authorized credentials. Neither runtime compatibility nor kernels have been validated with a real account. Docker administrators may inspect container environment variables, so use only trusted hosts. Local-only WebUI install/start actions are not intended to manage the sidecar across container boundaries; read-only status/catalog requests can use the shared loopback network.

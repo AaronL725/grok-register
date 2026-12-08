@@ -29,3 +29,13 @@ WebUI 可刷新 `/status` 和实际既有环境目录；保存 `adspower_profile
 ## 独立 CLI 的显式启动与停止
 
 本机 WebUI 可以在用户确认后启动或停止已安装的 CLI。CLI 使用独立、权限为 0700 的运行时 HOME，使供应商 PID 文件与其他安装隔离；API Key 不放在命令行中，也不会从 WebUI 返回。CLI 运行时可能按官方逻辑写入凭证文件、检查软件更新、下载内核，应在独立服务用户或隔离容器中运行。启动和停止之后会二次检查 CLI 状态，不能仅以进程退出码判定已成功。当前测试程序使用单一 Python 后端 Worker，内存互斥锁不是跨进程调度器。
+
+## 独立容器研究环境
+
+提供可选的 `compose.adspower.yaml`：仅在明确使用 `-f compose.yaml -f compose.adspower.yaml --profile adspower` 时创建官方 `adspower/adspower-cli:latest` 侧车容器。通过共享网络命名空间使两个容器都使用 `127.0.0.1:50325`，不公开 AdsPower 管理端口、不挂载 Docker Socket，不修改默认 Docker 构建。使用前在运行环境配置 `ADS_API_KEY`（不要提交到 GitHub）：
+
+```bash
+ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
+```
+
+上述命令仅校验配置，不启动或消费会员额度。真实运行时需另外执行 `up`，此处尚未经过官方容器实机验收。Docker Compose 环境变量对拥有 Docker 管理权限者可见，因此只用于可信主机。侧车模式依赖官方镜像运行环境，WebUI 中本机直接安装/启停入口不适用于跨容器管理；服务侧可通过共享回环网络进行只读状态和环境查询。

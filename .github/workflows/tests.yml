@@ -95,6 +95,11 @@ jobs:
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
+      - name: Validate optional AdsPower sidecar Compose configuration
+        env:
+          ADS_API_KEY: ci-placeholder-not-a-real-key
+        run: docker compose -f compose.yaml -f compose.adspower.yaml --profile adspower config --quiet
+
       - name: Validate published image override
         run: |
           GROK_REGISTER_IMAGE=ghcr.io/aaronl725/grok-register:1.2.3 \
