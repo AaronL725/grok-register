@@ -106,3 +106,5 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 **注意安全边界**：这种模式是**可信本机进程调用**，不等价于桌面 App 的逐请求 API Key 验证。只能用于可信独占 Linux 主机，不能允许不受信任的本机程序访问供应商 Local API，不应公开其端口；未核实的 Docker Sidecar 和其他机器的独立进程不适用。原本的严格 HTTP 验证模式保持默认不变，浏览器启动与自有页面测试仍采用原有安全检查。本选项不接入第三方注册或环境轮换，且当前还没有在你的实际服务器上完成该模式验收。
 
 使用：在 WebUI 开启 `adspower_enabled` 并保存，按原有按钮安装、启动项目托管的 CLI，然后开启 `adspower_managed_cli_readonly`，保存并点击「检查运行时与既有环境」。出现 `managed_cli_local_process` 只代表验证了本地进程归属，不代表云端授权或逐请求认证。
+
+手动 GitHub Actions 验收现在还会单独运行官方 `ads get-browser-list` 命令，仅检查输出是否包含结构正确的环境目录数据，然后再执行原有严格 HTTP 凭证对照。原始目录结果只保存在临时 Runner，测试结束时清理，不上传、不显示。官方 CLI 只读目录成功与 HTTP 逐请求认证成功是不同的判断；前者不能覆盖后者的失败结果。
