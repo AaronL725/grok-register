@@ -182,6 +182,24 @@ class ProcessTests(unittest.TestCase):
             ):
                 self.assertIsNone(runtime._owned_vendor_pid())
 
+    def test_owned_pid_requires_matching_vendor_state_and_managed_js(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "runtime"
+            state_dir = home / ".adspowerCli"
+            state_dir.mkdir(parents=True)
+            (state_dir / runtime._VENDOR_STATE_NAME).write_text(
+                '{"pid":"12345","status":"doing","apiKey":"private"}',
+                encoding="utf-8",
+            )
+            managed = root / "adspower-cli"
+            script = managed / "versions" / "2.1.7" / "lib" / "node_modules" / "adspower-browser" / "cwd" / "lib" / "main.min.js"
+            command = b"node\0" + str(script).encode() + b"\0"
+            with patch.object(runtime, "runtime_home", return_value=home), patch.object(
+                runtime, "install_root", return_value=managed
+            ), patch.object(runtime.Path, "read_bytes", return_value=command):
+                self.assertEqual(runtime._owned_vendor_pid(), 12345)
+
     def test_cleanup_failure_is_reported_not_silenced(self):
         with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
             runtime, "status", return_value={"status": "stopped"}
