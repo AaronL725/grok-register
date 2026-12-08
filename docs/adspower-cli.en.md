@@ -77,3 +77,15 @@ The latest report observed that standalone CLI 2.1.7 on macOS arm64 could start,
 Before returning catalog metadata or running the manually selected owned-page test, the project now requires explicit rejection of both missing and incorrect credentials by the same read-only loopback endpoint and a valid response with the configured credential. If either negative control succeeds or the rejection cannot be verified, the project refuses to proceed. Negative responses are never returned to the UI or logged. Probes obey the existing one-request-per-second limit. This checks local endpoint enforcement only; it does not prove cloud authentication or account entitlement, and cannot replace vendor-side access control. Do not expose management endpoints to the internet or use undocumented startup options, internal endpoints or client credentials to circumvent verification.
 
 The report reused an existing App browser kernel; independent kernel installation remains incomplete and is not full Linux acceptance. This change does not expand platform support, automated profile management, third-party signups or internal vendor authentication.
+
+## Safe GitHub Actions live acceptance (manual only)
+
+The public repository provides [AdsPower live runtime acceptance](https://github.com/AaronL725/grok-register/actions/workflows/adspower-live-acceptance.yml), but authenticated acceptance does not run in ordinary PR CI. A repository administrator must explicitly start it:
+
+1. Go to **Settings → Environments** and create/open `adspower-acceptance`. Add the **Environment secret** `ADS_API_KEY`. Do not put the actual key in YAML, code, PRs, issues, workflow inputs or command arguments. The connected GitHub integration cannot set secrets for you.
+2. Open **Actions → AdsPower live runtime acceptance (manual only) → Run workflow**, choose `main` and select `authorized`. Credentialed runs are limited to `main` and do not run for pull requests.
+3. The workflow uses GitHub-hosted Ubuntu 24.04 and Node.js 22, installs the exact npm CLI version `2.1.7`, isolates `HOME`, verifies startup and checks the read-only loopback profile catalog with **absent Authorization, random invalid API key, and the configured key**. Both negative controls must be explicitly rejected and the positive request must return a well-formed success response. No profile details or raw vendor logs are printed or uploaded.
+4. On exit it calls the official `ads stop` and removes the temporary home. A pass verifies local authentication enforcement on that Linux runner; it does **not** prove cloud entitlement, browser-kernel installation, DevTools connectivity, owned-page execution or any third-party workflow.
+
+**Credential note:** The vendor CLI may temporarily write the key to its own state files, and the GitHub-hosted runner and vendor are separate trust domains. Rotate/revoke the testing key and delete the unused environment secret afterward. Committing a key to a public repository is not safe even if the commit is subsequently deleted; never do so.
+
