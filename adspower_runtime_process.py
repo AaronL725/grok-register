@@ -87,6 +87,22 @@ def status():
     return {"status": "unverified"}
 
 
+def _is_managed_vendor_child(pid):
+    """Confirm the actual Linux process is the CLI-managed runtime child."""
+    try:
+        args = (Path("/proc") / str(pid) / "cmdline").read_bytes().split(b"\0")
+        managed_root = install_root().resolve()
+        for arg in args:
+            if not arg.endswith(b"/cwd/lib/main.min.js"):
+                continue
+            path = Path(os.fsdecode(arg))
+            if path.is_absolute() and path.resolve().is_relative_to(managed_root):
+                return True
+    except (OSError, ValueError, TypeError):
+        return False
+    return False
+
+
 def _owned_vendor_pid():
     """Find a live vendor child inside the managed CLI installation only.
 
@@ -105,15 +121,8 @@ def _owned_vendor_pid():
         pid = int(raw_pid)
         if pid <= 1:
             return None
-        cmdline = Path("/proc") / str(pid) / "cmdline"
-        args = cmdline.read_bytes().split(b"\0")
-        managed_root = install_root().resolve()
-        for arg in args:
-            if not arg.endswith(b"/cwd/lib/main.min.js"):
-                continue
-            path = Path(os.fsdecode(arg))
-            if path.is_absolute() and path.resolve().is_relative_to(managed_root):
-                return pid
+        if _is_managed_vendor_child(pid):
+            return pid
     except (OSError, ValueError, TypeError, OverflowError):
         return None
     return None
@@ -121,10 +130,12 @@ def _owned_vendor_pid():
 
 def _clean_owned_vendor_child():
     """Ask the official CLI to stop *only* a verified managed leftover."""
-    if _owned_vendor_pid() is None:
+    pid = _owned_vendor_pid()
+    if pid is None:
         return False
     _cli("stop", timeout=30)
-    if _owned_vendor_pid() is not None:
+    # A missing PID file alone does not prove the detached child is gone.
+    if _is_managed_vendor_child(pid):
         raise ProcessError("runtime_cleanup_unverified")
     return True
 
