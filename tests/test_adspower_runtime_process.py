@@ -193,6 +193,15 @@ class ProcessTests(unittest.TestCase):
                 runtime.start_confirmed()
         self.assertEqual(exc.exception.status, "runtime_cleanup_failed")
 
+    def test_vendor_pid_file_disappearing_does_not_hide_live_child(self):
+        with patch.object(runtime, "_owned_vendor_pid", return_value=123), patch.object(
+            runtime, "_is_managed_vendor_child", return_value=True
+        ), patch.object(runtime, "_cli", return_value="") as cli:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime._clean_owned_vendor_child()
+        self.assertEqual(exc.exception.status, "runtime_cleanup_unverified")
+        cli.assert_called_once_with("stop", timeout=30)
+
     def test_stop_does_not_run_when_already_stopped(self):
         with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
             runtime, "_cli"
