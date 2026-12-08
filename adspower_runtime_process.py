@@ -391,8 +391,20 @@ def smoke_owned_page_via_managed_cli(profile_id, config):
                     "authenticated": None,
                 }
             finally:
-                if launched:
-                    try:
+                if launched:                    try:
                         _cli("close-browser", args=(profile_id,), timeout=40)
+                        closed = False
+                        for attempt in range(5):
+                            state = _last_cli_object_with(
+                                _cli("get-browser-active", args=(profile_id,), timeout=25),
+                                "status",
+                            ).get("status")
+                            if state == "Inactive":
+                                closed = True
+                                break
+                            if attempt != 4:
+                                time.sleep(0.4)
+                        if not closed:
+                            raise ProcessError("browser_cleanup_failed")
                     except ProcessError as exc:
                         raise ProcessError("browser_cleanup_failed") from exc
