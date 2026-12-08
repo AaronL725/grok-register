@@ -10,9 +10,9 @@ import re
 import subprocess
 import time
 
-_PROFILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\\Z")
+_PROFILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _CDP_URL = re.compile(
-    r"ws://127\\.0\\.0\\.1:(\\d{2,5})/devtools/browser/[A-Za-z0-9-]+\\Z"
+    r"ws://127\.0\.0\.1:(\d{2,5})/devtools/browser/[A-Za-z0-9-]+\Z"
 )
 _MAX_OUTPUT = 2 * 1024 * 1024
 
