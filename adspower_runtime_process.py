@@ -178,19 +178,19 @@ def start_confirmed():
 
 def stop_confirmed():
     with _lifecycle_lock:
-        before = status()
-        if before["status"] == "running":
-            from adspower_sessions import assert_no_managed_profiles
-            assert_no_managed_profiles()
-        if before["status"] != "running":
-            if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
-                raise ProcessError("runtime_not_running")
-        else:
-            _cli("stop", timeout=30)
-        after = status()
-        if after["status"] != "stopped" or _owned_vendor_pid() is not None:
-            raise ProcessError("runtime_stop_unverified")
-        return after
+        from adspower_sessions import prevent_cli_stop_with_open_profiles
+        with prevent_cli_stop_with_open_profiles():
+            before = status()
+            if before["status"] != "running":
+                if before["status"] not in {"stopped", "unverified"} or not _clean_owned_vendor_child():
+                    raise ProcessError("runtime_not_running")
+            else:
+                _cli("stop", timeout=30)
+            after = status()
+            if after["status"] != "stopped" or _owned_vendor_pid() is not None:
+                raise ProcessError("runtime_stop_unverified")
+            return after
+
 
 def _verified_managed_cli():
     """Require this service user's isolated official CLI runtime, not any port.
