@@ -1,0 +1,55 @@
+name: AdsPower invalid-key bootstrap diagnostic (no secrets)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/adspower-invalid-bootstrap-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  invalid-bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Install official CLI 2.1.7 with no credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g --ignore-scripts --no-audit --no-fund adspower-browser@2.1.7 >/dev/null 2>&1
+          test "$(ads --version)" = "2.1.7"
+          echo "Official CLI installed on GitHub-hosted Linux"
+
+      - name: Probe whether startup rejects a known-invalid credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test_dir="$(mktemp -d)"
+          mkdir -m 700 "$test_dir/home"
+          export HOME="$test_dir/home"
+          export XDG_CONFIG_HOME="$HOME"
+          export XDG_DATA_HOME="$HOME"
+          # Fixed all-zero test value is NOT an AdsPower account secret.
+          export ADS_API_KEY="000000000000000000000000000000000000000000000000"
+          cleanup() {
+            timeout 15s ads stop >/dev/null 2>&1 || true
+            rm -rf "$test_dir"
+          }
+          trap cleanup EXIT
+
+          timeout 60s ads start < /dev/null >"$test_dir/start.log" 2>&1 || true
+          timeout 15s ads status < /dev/null >"$test_dir/status.log" 2>&1 || true
+
+          if grep -Eq 'ERROR - INVALID|AUTHENTICATION FAILED|code[[:space:]]*:?[[:space:]]*1001' "$test_dir/start.log"; then
+            echo "bootstrap_invalid_key: rejected_or_vendor_auth_error"
+          elif grep -iq 'running at' "$test_dir/status.log"; then
+            echo "::warning::bootstrap_invalid_key: runtime_running_with_invalid_test_key"
+            echo "Vendor CLI start did not prove credential authentication"
+          else
+            echo "bootstrap_invalid_key: unverified"
+          fi
+          echo "This diagnostic never uses a real account key or tests any browser profile."
