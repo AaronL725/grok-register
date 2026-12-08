@@ -210,6 +210,18 @@ def index():
     )
 
 
+@app.get("/favicon.svg", include_in_schema=False)
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    icon = FRONTEND_DIST / "favicon.svg"
+    if not icon.is_file():
+        raise HTTPException(status_code=404, detail="资源不存在")
+    return FileResponse(
+        icon, media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @app.get("/assets/{asset_name}", include_in_schema=False)
 def frontend_asset(asset_name: str):
     if Path(asset_name).name != asset_name:
@@ -384,7 +396,8 @@ async def adspower_runtime_status(request: Request):
     try:
         result = await run_in_threadpool(lambda: AdsPowerLocalApi().status())
     except RuntimeErrorLocal as exc:
-        result = {"status": exc.status, "authenticated": False}
+        result = {"status": exc.status, "authenticated": None,
+                  "profile_permission": "not_checked"}
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 

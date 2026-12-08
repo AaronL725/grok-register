@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -111,6 +113,34 @@ class AdsPowerWebTests(unittest.TestCase):
             })
         self.assertEqual(response.status_code, 400)
         smoke.assert_not_called()
+
+    def test_unreachable_runtime_authentication_is_unknown(self):
+        from adspower_runtime import RuntimeErrorLocal
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
+        ), patch("adspower_runtime.AdsPowerLocalApi.status",
+                 side_effect=RuntimeErrorLocal("service_unavailable")):
+            response = self.client.get("/api/adspower/runtime-status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "status": "service_unavailable",
+            "authenticated": None,
+            "profile_permission": "not_checked",
+        })
+
+    def test_frontend_favicon_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            icon = Path(directory) / "favicon.svg"
+            icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            with patch.object(server, "FRONTEND_DIST", Path(directory)):
+                for path in ("/favicon.svg", "/favicon.ico"):
+                    with self.subTest(path=path):
+                        response = self.client.get(path)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.headers["content-type"], "image/svg+xml")
+                        self.assertIn("<svg", response.text)
+                icon.unlink()
+                self.assertEqual(self.client.get("/favicon.svg").status_code, 404)
 
     def test_cli_lifecycle_needs_explicit_confirmation(self):
         with patch.object(server, "_require_local_installer"), patch.object(

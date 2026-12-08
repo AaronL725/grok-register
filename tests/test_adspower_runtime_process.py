@@ -142,6 +142,107 @@ class ProcessTests(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual(calls, ["start", "stop"])
 
+    def test_start_auth_failure_cleans_verified_detached_child(self):
+        calls = []
+        def fake_cli(command, timeout=15):
+            calls.append(command)
+            if command == "start":
+                raise runtime.ProcessError("cli_auth_or_login_rejected")
+            return ""
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", return_value={"status": "stopped"}
+        ), patch.object(runtime, "_cli", side_effect=fake_cli), patch.object(
+            runtime, "_owned_vendor_pid", side_effect=[123, None]
+        ):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.start_confirmed()
+        self.assertEqual(exc.exception.status, "cli_auth_or_login_rejected")
+        self.assertEqual(calls, ["start", "stop"])
+
+    def test_stop_cleans_owned_child_even_if_api_never_started(self):
+        with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
+            runtime, "_owned_vendor_pid", side_effect=[123, None, None]
+        ), patch.object(runtime, "_cli", return_value="") as cli:
+            result = runtime.stop_confirmed()
+        self.assertEqual(result, {"status": "stopped"})
+        cli.assert_called_once_with("stop", timeout=30)
+
+    def test_never_signal_unverified_pid_from_vendor_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            state_dir = home / ".adspowerCli"
+            state_dir.mkdir()
+            (state_dir / runtime._VENDOR_STATE_NAME).write_text(
+                '{"pid": "123", "apiKey": "sensitive-do-not-log"}', encoding="utf-8"
+            )
+            with patch.object(runtime, "runtime_home", return_value=home), patch.object(
+                runtime, "install_root", return_value=home / "managed"
+            ), patch.object(
+                runtime.Path, "read_bytes", return_value=b"node\0/usr/local/bin/unrelated-program\0"
+            ):
+                self.assertIsNone(runtime._owned_vendor_pid())
+
+    def test_owned_pid_requires_matching_vendor_state_and_managed_js(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "runtime"
+            state_dir = home / ".adspowerCli"
+            state_dir.mkdir(parents=True)
+            (state_dir / runtime._VENDOR_STATE_NAME).write_text(
+                '{"pid":"12345","status":"doing","apiKey":"private"}',
+                encoding="utf-8",
+            )
+            managed = root / "adspower-cli"
+            script = managed / "versions" / "2.1.7" / "lib" / "node_modules" / "adspower-browser" / "cwd" / "lib" / "main.min.js"
+            command = b"node\0" + str(script).encode() + b"\0"
+            with patch.object(runtime, "runtime_home", return_value=home), patch.object(
+                runtime, "install_root", return_value=managed
+            ), patch.object(runtime.Path, "read_bytes", return_value=command):
+                self.assertEqual(runtime._owned_vendor_pid(), 12345)
+
+    def test_cleanup_failure_is_reported_not_silenced(self):
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", return_value={"status": "stopped"}
+        ), patch.object(runtime, "_cli", side_effect=[
+            runtime.ProcessError("cli_auth_or_login_rejected"),
+            runtime.ProcessError("cli_execution_failed"),
+        ]), patch.object(runtime, "_owned_vendor_pid", return_value=123):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.start_confirmed()
+        self.assertEqual(exc.exception.status, "runtime_cleanup_failed")
+
+    def test_vendor_pid_file_disappearing_does_not_hide_live_child(self):
+        with patch.object(runtime, "_owned_vendor_pid", return_value=123), patch.object(
+            runtime, "_is_managed_vendor_child", return_value=True
+        ), patch.object(runtime, "time") as clock, patch.object(
+            runtime, "_cli", return_value=""
+        ) as cli:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime._clean_owned_vendor_child()
+        self.assertEqual(exc.exception.status, "runtime_cleanup_unverified")
+        cli.assert_called_once_with("stop", timeout=30)
+        self.assertEqual(clock.sleep.call_count, 10)
+
+    def test_cleanup_waits_for_delayed_child_exit(self):
+        with patch.object(runtime, "_owned_vendor_pid", return_value=123), patch.object(
+            runtime, "_is_managed_vendor_child", side_effect=[True, True, False]
+        ), patch.object(runtime, "time") as clock, patch.object(
+            runtime, "_cli", return_value=""
+        ) as cli:
+            self.assertTrue(runtime._clean_owned_vendor_child())
+        cli.assert_called_once_with("stop", timeout=30)
+        self.assertEqual(clock.sleep.call_count, 2)
+
+    def test_node_script_argument_on_non_node_process_is_not_owned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            managed = root / "adspower-cli"
+            script = managed / "versions" / "2.1.7" / "cwd" / "lib" / "main.min.js"
+            with patch.object(runtime, "install_root", return_value=managed), patch.object(
+                runtime.Path, "read_bytes", return_value=b"python3\0" + str(script).encode() + b"\0"
+            ):
+                self.assertFalse(runtime._is_managed_vendor_child(12345))
+
     def test_stop_does_not_run_when_already_stopped(self):
         with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
             runtime, "_cli"
