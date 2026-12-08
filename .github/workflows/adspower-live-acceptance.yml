@@ -73,6 +73,13 @@ jobs:
           npm install --global --ignore-scripts --no-audit --no-fund adspower-browser@2.1.7 >/dev/null
           test "$(ads --version)" = "2.1.7"
 
+      - name: Validate project acceptance modules without account credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m scripts.adspower_managed_sessions_ci
+          python -m scripts.adspower_container_live
+
       - name: Start standalone CLI and verify read-only API authentication
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
@@ -145,7 +152,7 @@ jobs:
           # from both the vendor smoke and the raw HTTP authorization probes.
           # It opens only the same explicitly selected existing test profile.
           if [ "${ADS_ACCEPTANCE_RUN_PROJECT_SESSIONS:-false}" = "true" ]; then
-            python scripts/adspower_managed_sessions_ci.py
+            python -m scripts.adspower_managed_sessions_ci
           else
             echo "Project managed sessions: NOT RUN (explicit opt-in required)"
           fi
@@ -166,6 +173,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Validate project acceptance import path without credentials
+        run: python -m scripts.adspower_container_live
 
       - name: Build optional same-user image without credentials
         run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-live .
@@ -192,5 +202,5 @@ jobs:
             --env ADS_API_KEY --env ADS_ACCEPTANCE_PROFILE_ID \
             --env ADS_ACCEPTANCE_KERNEL_VERSION --env ADS_ACCEPTANCE_RUN_CONTAINER \
             --env API_PORT=50329 \
-            grok-register:adspower-live python scripts/adspower_container_live.py
+            grok-register:adspower-live python -m scripts.adspower_container_live
 
