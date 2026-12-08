@@ -279,3 +279,117 @@ def profiles_via_managed_cli(page=1):
         "access_model": "managed_cli_local_process",
         "authenticated": None,
     }
+
+
+
+def install_chrome_kernel_confirmed(version):
+    """Manually install a selected official Chrome kernel in the managed runtime.
+
+    Download reaching 100% is not enough: require an explicit completed state.
+    No profile is opened or modified by this operation.
+    """
+    if type(version) is not str or not re.fullmatch(r"[0-9]{2,3}", version):
+        raise ProcessError("invalid_kernel_version")
+    with _lifecycle_lock:
+        _verified_managed_cli()
+        output = _cli("download-kernel", timeout=900, args=(json.dumps({
+            "kernel_type": "Chrome", "kernel_version": version
+        }, separators=(",", ":")),))
+    latest = _last_cli_object_with(output, "status")
+    if latest.get("status") != "completed":
+        raise ProcessError("kernel_installation_unverified")
+    return {"installed": True, "kernel_type": "Chrome", "kernel_version": version}
+
+
+def _last_cli_object_with(output, field):
+    """Parse a data-only object from vendor stdout; never expose raw output."""
+    if len(output) > 2 * 1024 * 1024:
+        raise ProcessError("invalid_response")
+    decoder = json.JSONDecoder()
+    found = None
+    for index, char in enumerate(output):
+        if char != "{":
+            continue
+        try:
+            data, _ = decoder.raw_decode(output[index:])
+        except ValueError:
+            continue
+        if isinstance(data, dict) and field in data:
+            found = data
+    if found is None:
+        raise ProcessError("invalid_response")
+    return found
+
+
+def _cli_browser_ws(output):
+    data = _last_cli_object_with(output, "ws")
+    ws = data.get("ws")
+    address = ws.get("puppeteer") if isinstance(ws, dict) else None
+    matched = re.fullmatch(
+        r"ws://127\.0\.0\.1:(\d{2,5})/devtools/browser/[A-Za-z0-9-]+",
+        address if isinstance(address, str) else "",
+    )
+    if matched is None or not 1024 <= int(matched.group(1)) <= 65535:
+        raise ProcessError("invalid_debug_address")
+    return address
+
+
+def smoke_owned_page_via_managed_cli(profile_id, config):
+    """Manually launch exactly one selected profile and test a self-authored page.
+
+    This is deliberately disconnected from registration and third-party sites.
+    It uses only official vendor CLI commands in the already-verified private
+    runtime, and always attempts to close the profile it opened.
+    """
+    from adspower_runtime import RuntimeErrorLocal, scheduler, selected_profile_ids
+
+    if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_owned_page"):
+        raise ProcessError("browser_test_disabled")
+    with scheduler.reserve(profile_id, selected_profile_ids(config)):
+        with _lifecycle_lock:
+            _verified_managed_cli()
+            active = _last_cli_object_with(
+                _cli("get-browser-active", args=(profile_id,), timeout=25),
+                "status",
+            ).get("status")
+            if active == "Active":
+                raise ProcessError("profile_already_open")
+            if active != "Inactive":
+                raise ProcessError("browser_status_unverified")
+
+            launched = False
+            try:
+                launched = True
+                output = _cli("open-browser", args=(json.dumps({
+                    "profile_id": profile_id, "headless": "1", "ip_tab": "0",
+                    "proxy_detection": "0", "last_opened_tabs": "0",
+                    "password_filling": "0", "password_saving": "0",
+                }, separators=(",", ":")),), timeout=120)
+                address = _cli_browser_ws(output)
+                try:
+                    from DrissionPage import Chromium
+                    browser = Chromium(address)
+                    tab = browser.new_tab()
+                    try:
+                        tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
+                                "<h1>Authorized%20Test</h1>")
+                        if "Authorized Test" not in tab.html:
+                            raise ProcessError("browser_page_unverified")
+                    finally:
+                        tab.close()
+                except ProcessError:
+                    raise
+                except Exception as exc:
+                    raise ProcessError("browser_page_unverified") from exc
+                return {
+                    "ok": True, "profile_id": profile_id,
+                    "page": "self_authored_data_url",
+                    "access_model": "managed_cli_local_process",
+                    "authenticated": None,
+                }
+            finally:
+                if launched:
+                    try:
+                        _cli("close-browser", args=(profile_id,), timeout=40)
+                    except ProcessError as exc:
+                        raise ProcessError("browser_cleanup_failed") from exc

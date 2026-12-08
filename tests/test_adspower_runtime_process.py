@@ -1,5 +1,7 @@
 import os
 import json
+import sys
+from types import SimpleNamespace
 import tempfile
 import threading
 import unittest
@@ -315,6 +317,133 @@ class ProcessTests(unittest.TestCase):
                 with self.assertRaises(runtime.ProcessError) as exc:
                     runtime._verified_managed_cli()
             self.assertEqual(exc.exception.status, "runtime_ownership_unverified")
+
+
+    def test_managed_cli_opens_selected_owned_page_and_closes_profile(self):
+        commands = []
+        def fake_cli(command, timeout=15, args=()):
+            commands.append((command, args))
+            if command == "get-browser-active":
+                return '{"status":"Inactive"}'
+            if command == "open-browser":
+                return ('Result:\\n{"ws":{"puppeteer":'
+                        '"ws://127.0.0.1:63000/devtools/browser/0123abcd-4567"}}')
+            if command == "close-browser":
+                return "Done"
+            raise AssertionError(command)
+        tab = Mock()
+        tab.html = "<html><h1>Authorized Test</h1></html>"
+        browser = Mock()
+        browser.new_tab.return_value = tab
+        chromium = Mock(return_value=browser)
+        config = {"adspower_enabled": True,
+                  "adspower_managed_cli_owned_page": True,
+                  "adspower_profile_ids": "example1"}
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", side_effect=fake_cli
+        ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(Chromium=chromium)}):
+            result = runtime.smoke_owned_page_via_managed_cli("example1", config)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["page"], "self_authored_data_url")
+        self.assertEqual(result["access_model"], "managed_cli_local_process")
+        self.assertIsNone(result["authenticated"])
+        self.assertEqual([c[0] for c in commands],
+                         ["get-browser-active", "open-browser", "close-browser"])
+        self.assertEqual(json.loads(commands[1][1][0])["headless"], "1")
+        self.assertEqual(commands[1][1][0].find("example1") >= 0, True)
+        tab.close.assert_called_once()
+        chromium.assert_called_once_with(
+            "ws://127.0.0.1:63000/devtools/browser/0123abcd-4567"
+        )
+
+    def test_managed_cli_owned_page_requires_explicit_opt_in_and_selection(self):
+        config = {"adspower_enabled": True, "adspower_profile_ids": "example1"}
+        with patch.object(runtime, "_verified_managed_cli") as verified:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.smoke_owned_page_via_managed_cli("example1", config)
+        self.assertEqual(exc.exception.status, "browser_test_disabled")
+        verified.assert_not_called()
+        config["adspower_managed_cli_owned_page"] = True
+        with patch.object(runtime, "_verified_managed_cli") as verified:
+            with self.assertRaises(Exception) as exc:
+                runtime.smoke_owned_page_via_managed_cli("not_selected", config)
+        self.assertIn("profile_not_selected", str(exc.exception))
+        verified.assert_not_called()
+
+    def test_managed_cli_refuses_to_take_over_already_open_profile(self):
+        config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
+                  "adspower_profile_ids": "example1"}
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value='{"status":"Active"}'
+        ) as cli:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.smoke_owned_page_via_managed_cli("example1", config)
+        self.assertEqual(exc.exception.status, "profile_already_open")
+        cli.assert_called_once()
+
+    def test_managed_cli_invalid_cdp_address_still_closes_launched_profile(self):
+        config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
+                  "adspower_profile_ids": "example1"}
+        commands = []
+        def fake_cli(command, timeout=15, args=()):
+            commands.append(command)
+            if command == "get-browser-active":
+                return '{"status":"Inactive"}'
+            if command == "open-browser":
+                return '{"ws":{"puppeteer":"ws://192.0.2.1:4444/devtools/browser/abc"}}'
+            return "closed"
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", side_effect=fake_cli
+        ):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.smoke_owned_page_via_managed_cli("example1", config)
+        self.assertEqual(exc.exception.status, "invalid_debug_address")
+        self.assertEqual(commands, ["get-browser-active", "open-browser", "close-browser"])
+
+    def test_managed_cli_fails_closed_if_cleanup_cannot_be_confirmed(self):
+        config = {"adspower_enabled": True, "adspower_managed_cli_owned_page": True,
+                  "adspower_profile_ids": "example1"}
+        def fake_cli(command, timeout=15, args=()):
+            if command == "get-browser-active":
+                return '{"status":"Inactive"}'
+            if command == "open-browser":
+                return '{"ws":{"puppeteer":"ws://127.0.0.1:62000/devtools/browser/abc"}}'
+            raise runtime.ProcessError("cli_execution_failed")
+        tab = Mock()
+        tab.html = "Authorized Test"
+        browser = Mock()
+        browser.new_tab.return_value = tab
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", side_effect=fake_cli
+        ), patch.dict(sys.modules, {"DrissionPage": SimpleNamespace(
+            Chromium=Mock(return_value=browser)
+        )}):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.smoke_owned_page_via_managed_cli("example1", config)
+        self.assertEqual(exc.exception.status, "browser_cleanup_failed")
+
+    def test_chrome_kernel_install_requires_complete_and_valid_version(self):
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value='{"status":"completed"}'
+        ) as cli:
+            result = runtime.install_chrome_kernel_confirmed("157")
+        self.assertEqual(result, {"installed": True, "kernel_type": "Chrome",
+                                  "kernel_version": "157"})
+        self.assertEqual(cli.call_args.args[0], "download-kernel")
+        self.assertEqual(json.loads(cli.call_args.kwargs["args"][0]),
+                         {"kernel_type": "Chrome", "kernel_version": "157"})
+        with patch.object(runtime, "_verified_managed_cli", return_value=50325), patch.object(
+            runtime, "_cli", return_value='{"status":"installing"}'
+        ):
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.install_chrome_kernel_confirmed("157")
+        self.assertEqual(exc.exception.status, "kernel_installation_unverified")
+        with patch.object(runtime, "_verified_managed_cli") as verified:
+            with self.assertRaises(runtime.ProcessError) as exc:
+                runtime.install_chrome_kernel_confirmed("bad")
+        self.assertEqual(exc.exception.status, "invalid_kernel_version")
+        verified.assert_not_called()
+
 
 
 if __name__ == "__main__":

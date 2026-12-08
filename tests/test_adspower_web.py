@@ -136,6 +136,43 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.json()["profiles"][0]["profile_id"], "test_1")
         self.assertEqual(response.headers["cache-control"], "no-store")
 
+    def test_confirmed_smoke_uses_owned_managed_cli_when_explicitly_enabled(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True,
+                   adspower_profile_ids="test_1")
+        result = {"ok": True, "profile_id": "test_1",
+                  "page": "self_authored_data_url",
+                  "access_model": "managed_cli_local_process",
+                  "authenticated": None}
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.smoke_owned_page_via_managed_cli",
+                 return_value=result) as cli, patch(
+            "adspower_runtime.smoke_owned_page"
+        ) as http:
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": True, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["page"], "self_authored_data_url")
+        self.assertIsNone(response.json()["authenticated"])
+        cli.assert_called_once_with("test_1", cfg)
+        http.assert_not_called()
+
+    def test_managed_cli_smoke_fails_closed_on_bad_process_ownership(self):
+        from adspower_runtime_process import ProcessError
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True)
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.smoke_owned_page_via_managed_cli",
+                 side_effect=ProcessError("runtime_ownership_unverified")):
+            response = self.client.post("/api/adspower/smoke", json={
+                "confirm": True, "profile_id": "test_1"
+            })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "runtime_ownership_unverified")
+
     def test_smoke_requires_explicit_selection(self):
         with patch.object(server, "_require_local_installer"), patch.object(
             server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG, adspower_enabled=True)
@@ -208,6 +245,46 @@ class AdsPowerWebTests(unittest.TestCase):
             response = self.client.put("/api/config", json={"adspower_enabled": True})
             self.assertEqual(server.engine.config, previous)
         self.assertEqual(response.status_code, 500)
+
+    def test_kernel_install_requires_saved_version_and_explicit_opt_in(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_kernel_version="157")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed") as install:
+            response = self.client.post("/api/adspower/kernel",
+                                        json={"confirm": True, "version": "157"})
+        self.assertEqual(response.status_code, 409)
+        install.assert_not_called()
+
+        cfg["adspower_managed_cli_owned_page"] = True
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed") as install:
+            wrong = self.client.post("/api/adspower/kernel",
+                                     json={"confirm": True, "version": "158"})
+            unconfirmed = self.client.post("/api/adspower/kernel",
+                                           json={"confirm": False, "version": "157"})
+        self.assertEqual(wrong.status_code, 400)
+        self.assertEqual(unconfirmed.status_code, 400)
+        install.assert_not_called()
+
+    def test_kernel_install_returns_only_sanitized_success(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True,
+                   adspower_kernel_version="157")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("adspower_runtime_process.install_chrome_kernel_confirmed",
+                 return_value={"installed": True, "kernel_type": "Chrome",
+                               "kernel_version": "157"}) as install:
+            response = self.client.post("/api/adspower/kernel",
+                                        json={"confirm": True, "version": "157"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["installed"])
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        install.assert_called_once_with("157")
+
 
 
 if __name__ == "__main__":

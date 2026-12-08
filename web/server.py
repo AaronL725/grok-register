@@ -388,6 +388,28 @@ async def adspower_cli_lifecycle(request: Request):
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
+@app.post("/api/adspower/kernel")
+async def adspower_install_kernel(request: Request):
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled") or not cfg.get("adspower_managed_cli_owned_page"):
+        raise HTTPException(status_code=409, detail="自有页面测试未启用")
+    payload = await request.json()
+    if (not isinstance(payload, dict)
+            or payload.get("confirm") is not True
+            or type(payload.get("version")) is not str
+            or not payload["version"]
+            or payload["version"] != cfg.get("adspower_kernel_version")):
+        raise HTTPException(status_code=400, detail="必须使用已保存版本并手动确认内核安装")
+    from adspower_runtime_process import ProcessError, install_chrome_kernel_confirmed
+
+    try:
+        result = await run_in_threadpool(install_chrome_kernel_confirmed, payload["version"])
+    except ProcessError as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/adspower/runtime-status")
 async def adspower_runtime_status(request: Request):
     _require_adspower_enabled(request)
@@ -428,10 +450,16 @@ async def adspower_smoke(request: Request):
     if not isinstance(payload, dict) or payload.get("confirm") is not True or type(payload.get("profile_id")) is not str:
         raise HTTPException(status_code=400, detail="必须手动确认所选环境的自有页面测试")
     from adspower_runtime import RuntimeErrorLocal, smoke_owned_page
+    from adspower_runtime_process import ProcessError, smoke_owned_page_via_managed_cli
 
     try:
-        result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
-    except RuntimeErrorLocal as exc:
+        if cfg.get("adspower_managed_cli_owned_page"):
+            result = await run_in_threadpool(
+                smoke_owned_page_via_managed_cli, payload["profile_id"], cfg
+            )
+        else:
+            result = await run_in_threadpool(smoke_owned_page, payload["profile_id"], cfg)
+    except (RuntimeErrorLocal, ProcessError) as exc:
         raise HTTPException(status_code=409, detail=exc.status) from exc
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
