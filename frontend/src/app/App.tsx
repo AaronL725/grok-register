@@ -317,6 +317,9 @@ function AdsPowerDiagnostics({ language, enabled, disabled }: {
     try {
       await post('/api/adspower/install', { version: preview.version, confirm: true })
       await refresh()
+      // Refresh the lifecycle controls immediately after installation.
+      const state = await api<{status: string}>('/api/adspower/cli-status')
+      setCliStatus(state.status)
       setPreview({ ...preview, installed_version: preview.version })
     } catch (error) {
       setInstallationError(readableError(error))

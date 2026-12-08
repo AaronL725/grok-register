@@ -54,16 +54,17 @@ def _cli(command, timeout=15):
         raise ProcessError("cli_timeout") from exc
     except OSError as exc:
         raise ProcessError("cli_launch_failed") from exc
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    # The official CLI can emit a fatal START_API_SERVER_FAIL message and
+    # explicitly exit(0). Check recognizable errors even on a zero exit code.
+    if "ERROR - INVALID" in output and "ERROR - ERR" in output:
+        raise ProcessError("cli_auth_or_login_rejected")
+    if "SELF_SIGNED_CERT_IN_CHAIN" in output or "UNABLE_TO_VERIFY_LEAF_SIGNATURE" in output:
+        raise ProcessError("cli_tls_certificate_error")
+    if any(code in output for code in (
+            "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ENETUNREACH")):
+        raise ProcessError("cli_network_error")
     if result.returncode:
-        output = (result.stdout or "") + "\n" + (result.stderr or "")
-        if "SELF_SIGNED_CERT_IN_CHAIN" in output or "UNABLE_TO_VERIFY_LEAF_SIGNATURE" in output:
-            raise ProcessError("cli_tls_certificate_error")
-        if any(code in output for code in (
-                "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET", "ENETUNREACH")):
-            raise ProcessError("cli_network_error")
-        if "ERROR - INVALID" in output and "ERROR - ERR" in output:
-            # Vendor reports both a bad key and invalid login state this way.
-            raise ProcessError("cli_auth_or_login_rejected")
         raise ProcessError("cli_execution_failed")
     # Vendor logs can include secrets; do not return stdout to API callers.
     return result.stdout

@@ -61,6 +61,24 @@ class ProcessTests(unittest.TestCase):
             self.assertEqual(failure.exception.status, "cli_auth_or_login_rejected")
             self.assertNotIn("private-key", str(failure.exception))
 
+    def test_official_cli_can_report_fatal_auth_error_with_exit_zero(self):
+        # Upstream START_API_SERVER_FAIL currently calls process.exit(0).
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "cli"
+            binary.write_text("stub")
+            output = Mock(
+                returncode=0,
+                stdout="ERROR - ERR\nERROR - INVALID",
+                stderr="private-api-key-must-not-escape",
+            )
+            with patch.object(runtime, "managed_binary", return_value=binary), patch.object(
+                runtime, "runtime_home", return_value=Path(directory) / "private"
+            ), patch("subprocess.run", return_value=output):
+                with self.assertRaises(runtime.ProcessError) as failure:
+                    runtime._cli("start", timeout=2)
+            self.assertEqual(failure.exception.status, "cli_auth_or_login_rejected")
+            self.assertNotIn("private-api-key", str(failure.exception))
+
     def test_known_status_variants(self):
         with patch.object(runtime, "_cli", return_value="[i] Adspower program is running at:\n - http://local.adspower.net:50325"):
             self.assertEqual(runtime.status(), {"status": "running", "port": 50325})
