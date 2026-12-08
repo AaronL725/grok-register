@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       authorized:
-        description: "I authorize a read-only test on this AdsPower account"
+        description: "I authorize the selected catalog and optional one-profile browser tests on this AdsPower account"
         required: true
         type: boolean
         default: false
@@ -15,6 +15,11 @@ on:
         default: false
       run_project_sessions:
         description: "Also verify this project's durable manual profile start/list/close with ONE authorized existing profile"
+        required: true
+        type: boolean
+        default: false
+      run_container_smoke:
+        description: "Also build the optional same-user Linux Docker image and verify official CLI/kernel/CDP plus managed profiles"
         required: true
         type: boolean
         default: false
@@ -148,3 +153,44 @@ jobs:
           # A 200/code:0 read without authorization is NOT a successful test.
           # The verifier suppresses profile data and vendor response bodies.
           python scripts/adspower_live_ci.py verify
+
+
+  live-container:
+    # Real account/browser credentials are never exposed to PRs or forks.
+    if: ${{ inputs.authorized && inputs.run_container_smoke && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: adspower-acceptance
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build optional same-user image without credentials
+        run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-live .
+
+      - name: Verify real standalone CLI, kernel, CDP and owned profile in a container
+        env:
+          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
+          ADS_ACCEPTANCE_PROFILE_ID: ${{ secrets.ADS_ACCEPTANCE_PROFILE_ID }}
+          ADS_ACCEPTANCE_KERNEL_VERSION: ${{ inputs.kernel_version }}
+          ADS_ACCEPTANCE_RUN_CONTAINER: "true"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ADS_API_KEY:-}" ] || [ -z "${ADS_ACCEPTANCE_PROFILE_ID:-}" ]; then
+            echo "Container live acceptance: FAILED (account_or_profile_secret_missing)"
+            exit 1
+          fi
+          if [[ ! "${ADS_ACCEPTANCE_KERNEL_VERSION:-}" =~ ^[0-9]{2,3}$ ]]; then
+            echo "Container live acceptance: FAILED (kernel_version_required)"
+            exit 1
+          fi
+          docker run --rm --platform linux/amd64 --network host --shm-size 1g \
+            --security-opt no-new-privileges:true \
+            --env ADS_API_KEY --env ADS_ACCEPTANCE_PROFILE_ID \
+            --env ADS_ACCEPTANCE_KERNEL_VERSION --env ADS_ACCEPTANCE_RUN_CONTAINER \
+            --env API_PORT=50329 \
+            grok-register:adspower-live python scripts/adspower_container_live.py
+

@@ -174,3 +174,12 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 Optionally set `ADSPOWER_CLI_API_PORT` (default 50325; numeric 1024–65535) if this host already uses the default port. Open an SSH tunnel to the server's `127.0.0.1:8092` WebUI, explicitly enable the AdsPower feature, confirm installation of the official CLI, start the verified local runtime, install the matching Chrome kernel, and open a preselected owned profile. Do not place API keys in JSON or Git.
 
 **Security boundary:** this optional Linux-only Compose uses `network_mode: host`, removes inherited published ports, and forces Uvicorn to listen at `127.0.0.1:8092` so privileged WebUI requests retain true localhost origin/client semantics. Host networking shares the entire VPS networking namespace. The unprotected upstream CLI Local API also becomes reachable to other local host processes, so **only use this on a trusted single-tenant machine**. Do not combine the legacy and same-user AdsPower Compose overlays. The Debian container's actual vendor Chrome kernel/CDP live behavior remains unverified; CI only checks image build, user permissions, Node/npm and localhost routing.
+
+
+### Real browser acceptance for the same-user Docker image
+
+The manual `AdsPower live runtime acceptance (manual only)` workflow now also offers `run_container_smoke` (default off). Only when the administrator explicitly sets `authorized=true`, checks this input, and provides a profile-matching `kernel_version` (e.g. 157), it builds the optional `adspower-runtime` image on a temporary GitHub Ubuntu runner and launches a non-root Linux container with private `ADS_API_KEY` and `ADS_ACCEPTANCE_PROFILE_ID` Environment Secrets.
+
+Inside the ephemeral container, it uses the app's own installer to install pinned official CLI 2.1.7 at runtime, boots the owned CLI, downloads and confirms the official Chrome kernel, attaches via real DrissionPage/CDP to a self-authored `data:` page, verifies persistent manual profile start/list/close, and stops the CLI. It does not navigate third-party registration sites, print credentials/profile IDs/CDP addresses, or redistribute kernel binaries in a public image.
+
+**Read the separate `live-container` job result**: ordinary Docker build and Node/npm CI passing does not prove the vendor browser kernel can execute in the Debian image. The vendor's separate HTTP Local API per-request authentication failure is still unresolved regardless of this job's result. This live job requires a fresh manual workflow dispatch by the account holder.
