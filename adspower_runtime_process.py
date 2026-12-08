@@ -7,8 +7,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 
 from adspower_installer import managed_binary
+
+
+_lifecycle_lock = threading.Lock()
 
 
 class ProcessError(RuntimeError):
@@ -61,24 +65,26 @@ def status():
 
 
 def start_confirmed():
-    if not os.environ.get("ADS_API_KEY", "").strip():
-        raise ProcessError("missing_credentials")
-    before = status()
-    if before["status"] != "stopped":
-        raise ProcessError("runtime_not_stopped")
-    _cli("start", timeout=90)
-    after = status()
-    if after["status"] != "running":
-        raise ProcessError("runtime_start_unverified")
-    return after
+    with _lifecycle_lock:
+        if not os.environ.get("ADS_API_KEY", "").strip():
+            raise ProcessError("missing_credentials")
+        before = status()
+        if before["status"] != "stopped":
+            raise ProcessError("runtime_not_stopped")
+        _cli("start", timeout=90)
+        after = status()
+        if after["status"] != "running":
+            raise ProcessError("runtime_start_unverified")
+        return after
 
 
 def stop_confirmed():
-    before = status()
-    if before["status"] != "running":
-        raise ProcessError("runtime_not_running")
-    _cli("stop", timeout=30)
-    after = status()
-    if after["status"] != "stopped":
-        raise ProcessError("runtime_stop_unverified")
-    return after
+    with _lifecycle_lock:
+        before = status()
+        if before["status"] != "running":
+            raise ProcessError("runtime_not_running")
+        _cli("stop", timeout=30)
+        after = status()
+        if after["status"] != "stopped":
+            raise ProcessError("runtime_stop_unverified")
+        return after

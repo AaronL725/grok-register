@@ -142,17 +142,26 @@ class AdsPowerLocalApi:
             "profile_id": profile_id, "headless": "1",
             "ip_tab": "0", "last_opened_tabs": "0",
         })
-        data = result.get("data")
-        if not isinstance(data, dict):
-            raise RuntimeErrorLocal("invalid_response")
-        ws = data.get("ws")
-        if not isinstance(ws, dict) or not isinstance(ws.get("puppeteer"), str):
-            raise RuntimeErrorLocal("invalid_response")
-        socket = ws["puppeteer"]
-        # The debugging connection must remain local to the same runtime namespace.
-        if not re.fullmatch(r"ws://127\.0\.0\.1:\d{2,5}/devtools/browser/[A-Za-z0-9-]+", socket):
-            raise RuntimeErrorLocal("invalid_debug_address")
-        return socket
+        try:
+            data = result.get("data")
+            if not isinstance(data, dict):
+                raise RuntimeErrorLocal("invalid_response")
+            ws = data.get("ws")
+            if not isinstance(ws, dict) or not isinstance(ws.get("puppeteer"), str):
+                raise RuntimeErrorLocal("invalid_response")
+            socket = ws["puppeteer"]
+            # The debugging connection must remain local to the same runtime namespace.
+            if not re.fullmatch(r"ws://127\.0\.0\.1:\d{2,5}/devtools/browser/[A-Za-z0-9-]+", socket):
+                raise RuntimeErrorLocal("invalid_debug_address")
+            return socket
+        except RuntimeErrorLocal:
+            # The vendor has already reported that the profile opened.
+            # Close it even if the returned DevTools address is unusable.
+            try:
+                self.close_profile(profile_id)
+            except RuntimeErrorLocal:
+                pass
+            raise
 
     def close_profile(self, profile_id):
         if not PROFILE_ID.fullmatch(profile_id):

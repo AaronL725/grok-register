@@ -106,6 +106,36 @@ class AdsPowerRuntimeTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2)
 
+    def test_opened_profile_with_invalid_debug_address_is_closed(self):
+        client = runtime.AdsPowerLocalApi(api_key="test-key", port=50325)
+        calls = []
+        def fake_request(method, path, body=None):
+            calls.append((method, path))
+            if path.endswith("/start"):
+                return {"code": 0, "data": {"ws": {
+                    "puppeteer": "ws://public.example/devtools/browser/abc"
+                }}}
+            return {"code": 0, "data": {}}
+        with patch.object(client, "_request", side_effect=fake_request):
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.open_profile("p1")
+        self.assertEqual(exc.exception.status, "invalid_debug_address")
+        self.assertEqual(calls, [
+            ("POST", "/api/v2/browser-profile/start"),
+            ("POST", "/api/v2/browser-profile/stop"),
+        ])
+
+    def test_missing_debug_address_is_closed_without_masking_error(self):
+        client = runtime.AdsPowerLocalApi(api_key="test-key", port=50325)
+        with patch.object(client, "_request", side_effect=[
+            {"code": 0, "data": {}},
+            runtime.RuntimeErrorLocal("service_unavailable"),
+        ]) as request:
+            with self.assertRaises(runtime.RuntimeErrorLocal) as exc:
+                client.open_profile("p1")
+        self.assertEqual(exc.exception.status, "invalid_response")
+        self.assertEqual(request.call_count, 2)
+
     def test_scheduler_exclusive_and_releases_on_failure(self):
         manager = runtime.ProfileScheduler()
         with manager.reserve("p1", ["p1"]):

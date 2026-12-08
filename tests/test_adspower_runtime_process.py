@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -49,6 +50,43 @@ class ProcessTests(unittest.TestCase):
             result = runtime.start_confirmed()
         self.assertEqual(result["port"], 50400)
         cli.assert_called_once_with("start", timeout=90)
+
+    def test_concurrent_start_and_stop_are_serialized(self):
+        first_started = threading.Event()
+        release_first = threading.Event()
+        statuses = iter([
+            {"status": "stopped"},
+            {"status": "running", "port": 50325},
+            {"status": "running", "port": 50325},
+            {"status": "stopped"},
+        ])
+        calls = []
+        def cli(command, timeout=15):
+            calls.append(command)
+            if command == "start":
+                first_started.set()
+                self.assertTrue(release_first.wait(timeout=4))
+            return ""
+        errors = []
+        def run(fn):
+            try:
+                fn()
+            except Exception as exc:
+                errors.append(exc)
+        with patch.dict("os.environ", {"ADS_API_KEY": "test"}), patch.object(
+            runtime, "status", side_effect=lambda: next(statuses)
+        ), patch.object(runtime, "_cli", side_effect=cli):
+            start = threading.Thread(target=run, args=(runtime.start_confirmed,))
+            stop = threading.Thread(target=run, args=(runtime.stop_confirmed,))
+            start.start()
+            self.assertTrue(first_started.wait(timeout=4))
+            stop.start()
+            self.assertFalse(any(cmd == "stop" for cmd in calls))
+            release_first.set()
+            start.join(timeout=4)
+            stop.join(timeout=4)
+        self.assertFalse(errors)
+        self.assertEqual(calls, ["start", "stop"])
 
     def test_stop_does_not_run_when_already_stopped(self):
         with patch.object(runtime, "status", return_value={"status": "stopped"}), patch.object(
