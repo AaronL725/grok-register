@@ -30,6 +30,7 @@ class ReauthenticationWebTests(unittest.TestCase):
             "email": "web@example.com", "password": "password",
             "sso": "old-session",
         })
+        self.scope = {"database_id": self.server._database_id(self.database)}
         with self.server._job_lock:
             self.server._job_state["running"] = False
             self.server._maintenance_state = None
@@ -44,7 +45,7 @@ class ReauthenticationWebTests(unittest.TestCase):
                  "not_requested", "", "not_requested", "", "not_requested", "",
              )):
             response = self.client.post(
-                "/api/reauth/start", json={"ids": [self.account_id]}
+                "/api/reauth/start", params=self.scope, json={"ids": [self.account_id]}
             )
             self.assertEqual(response.status_code, 200)
             self.server._reauth_manager._thread.join(timeout=3)
@@ -120,7 +121,7 @@ class ReauthenticationWebTests(unittest.TestCase):
     def test_missing_account_is_rejected_and_maintenance_is_released(self):
         with patch.object(self.server, "_get_database", return_value=self.database), \
              patch.object(self.server.engine, "load_config"):
-            response = self.client.post("/api/reauth/start", json={"ids": [999]})
+            response = self.client.post("/api/reauth/start", params=self.scope, json={"ids": [999]})
         self.assertEqual(response.status_code, 400)
         with self.server._job_lock:
             self.assertIsNone(self.server._maintenance_state)
