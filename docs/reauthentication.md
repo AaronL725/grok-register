@@ -6,7 +6,7 @@
 
 本地 WebUI 使用以下同源接口：
 
-- `POST /api/reauth/start` — `{"ids":[1,2]}` 创建按顺序执行的批次。
+- `POST /api/reauth/start?database_id=...` — `{"ids":[1,2]}` 创建按顺序执行的批次；`database_id` 取自账号列表响应。
 - `GET /api/reauth/status` — 查询最新任务的逐账号状态与总数。
 - `POST /api/reauth/stop` — 请求取消，当前账号在下一个取消检查点停止。
 - `GET /api/reauth/history` — 查看持久化的任务历史。
