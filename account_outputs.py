@@ -17,8 +17,14 @@ GROK2API_GO_IMPORT_TIMEOUT_SEC = 180
 
 
 def _append_account_line_unlocked(path, email, password, sso):
-    with open(path, "a", encoding="utf-8") as handle:
-        handle.write(f"{email}----{password}----{sso}\n")
+    with open(path, "a+b") as handle:
+        handle.seek(0, os.SEEK_END)
+        separator = b""
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) not in (b"\n", b"\r"):
+                separator = b"\n"
+        handle.write(separator + f"{email}----{password}----{sso}\n".encode("utf-8"))
         handle.flush()
         os.fsync(handle.fileno())
 
@@ -106,6 +112,8 @@ def replace_account_session(path, email, password, old_sso, new_sso):
             else:
                 updated.append(line)
         if not found:
+            if updated and not updated[-1].endswith(("\n", "\r")):
+                updated[-1] += "\n"
             updated.append("%s----%s----%s\n" % (email, password, new_sso))
 
         fd, temp_path = tempfile.mkstemp(prefix=".accounts-", suffix=".tmp", dir=os.path.dirname(path))
