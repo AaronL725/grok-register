@@ -40,4 +40,4 @@ npm run dev
 
 Vite serves the frontend at http://127.0.0.1:5173 and proxies API requests to http://127.0.0.1:8092.
 
-The React frontend preserves the existing configuration, registration control, dependency checks, proxy pool and Outlook mailbox workflows. The Python GUI, CLI, configuration schema and API paths remain unchanged. Account management and reauthentication screens are implemented in the following planned UI stage.
+The React frontend provides configuration, registration control, dependency checks, proxy pool and Outlook mailbox workflows, alongside account management, reauthentication and job history. The Python GUI and CLI remain available.
