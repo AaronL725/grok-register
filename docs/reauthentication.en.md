@@ -4,7 +4,7 @@ Existing accounts can be reauthenticated through the official sign-in page, with
 
 ## Local WebUI API
 
-- `POST /api/reauth/start`: start a sequential batch, for example `{"ids":[1,2]}`.
+- `POST /api/reauth/start?database_id=...`: start a sequential batch, for example `{"ids":[1,2]}`; use the `database_id` returned by the account list.
 - `GET /api/reauth/status`: get the latest run and account-level results.
 - `POST /api/reauth/stop`: request cancellation.
 - `GET /api/reauth/history`: get persisted job history.

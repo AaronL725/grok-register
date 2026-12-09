@@ -192,6 +192,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   language: Language; busy: boolean; onNotice: (notice: Notice) => void
 }) {
   const [items, setItems] = useState<AccountListItem[]>([])
+  const [databaseId, setDatabaseId] = useState('')
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [searchDraft, setSearchDraft] = useState('')
@@ -204,6 +205,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [detailLoading, setDetailLoading] = useState(false)
   const [reauth, setReauth] = useState<ReauthStatus>({ running: false, job: null })
   const [reauthBusy, setReauthBusy] = useState(false)
+  const currentDatabaseId = useRef('')
   const accountRequestVersion = useRef(0)
   const detailRequestVersion = useRef(0)
   const reauthRequestVersion = useRef(0)
@@ -218,10 +220,18 @@ export function AccountsPage({ language, busy, onNotice }: {
       for (const [key, value] of Object.entries(filters)) {
         if (value) params.set(key, value)
       }
-      const result = await api<{ items: AccountListItem[]; total: number }>(
+      const result = await api<{ items: AccountListItem[]; total: number; database_id: string }>(
         '/api/accounts?' + params.toString(),
       )
       if (requestVersion !== accountRequestVersion.current) return
+      if (currentDatabaseId.current !== result.database_id) {
+        currentDatabaseId.current = result.database_id
+        setDatabaseId(result.database_id)
+        setSelected(new Set())
+        ++detailRequestVersion.current
+        setDetail(null)
+        setDetailLoading(false)
+      }
       setItems(result.items)
       setTotal(result.total)
       if (offset > 0 && offset >= result.total) setOffset(Math.max(0, offset - PAGE_SIZE))
@@ -255,6 +265,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     return () => window.clearInterval(timer)
   }, [refreshReauth])
 
+  const accountPath = (path: string) => path + '?database_id=' + encodeURIComponent(databaseId)
   const selectedIds = useMemo(() => Array.from(selected), [selected])
   const currentIds = items.map(item => item.id)
   const allCurrentSelected = currentIds.length > 0 && currentIds.every(id => selected.has(id))
@@ -295,7 +306,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     const requestVersion = ++detailRequestVersion.current
     setDetailLoading(true)
     try {
-      const result = await api<{ account: AccountDetail }>('/api/accounts/' + id)
+      const result = await api<{ account: AccountDetail }>(accountPath('/api/accounts/' + id))
       if (requestVersion === detailRequestVersion.current) setDetail(result.account)
     } catch (error) {
       if (requestVersion === detailRequestVersion.current) {
@@ -311,7 +322,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     if (!window.confirm(label(language, 'deleteConfirm'))) return
     setActionBusy(true)
     try {
-      const result = await api<{ deleted_count: number }>('/api/accounts', {
+      const result = await api<{ deleted_count: number }>(accountPath('/api/accounts'), {
         method: 'DELETE', body: JSON.stringify({ ids: selectedIds }),
       })
       setSelected(new Set())
@@ -328,7 +339,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     if (!selectedIds.length || actionBusy) return
     setActionBusy(true)
     try {
-      const text = await postText('/api/accounts/export', { ids: selectedIds })
+      const text = await postText(accountPath('/api/accounts/export'), { ids: selectedIds })
       const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
       const anchor = document.createElement('a')
       anchor.href = url
@@ -349,7 +360,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     if (!selectedIds.length || selectedIds.length > 200 || busy || reauthBusy || reauth.running) return
     setReauthBusy(true)
     try {
-      await post<{ job_id: number }>('/api/reauth/start', { ids: selectedIds })
+      await post<{ job_id: number }>(accountPath('/api/reauth/start'), { ids: selectedIds })
       await refreshReauth()
       onNotice({ text: label(language, 'startSent') })
     } catch (error) {

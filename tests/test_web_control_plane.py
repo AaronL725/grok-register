@@ -2,6 +2,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -400,8 +401,9 @@ class WebControlPlaneTests(unittest.TestCase):
                 "/api/accounts?limit=1&offset=0&search=second&email_provider=cloudmail"
                 "&cpa_status=succeeded&date_from=2026-10-31&date_to=2026-10-31"
             )
-            detail = self.client.get("/api/accounts/%s" % second)
-            exported = self.client.post("/api/accounts/export", json={"ids": [second]})
+            scope = {"database_id": listed.json()["database_id"]}
+            detail = self.client.get("/api/accounts/%s" % second, params=scope)
+            exported = self.client.post("/api/accounts/export", params=scope, json={"ids": [second]})
             invalid_export = self.client.post("/api/accounts/export", json={"ids": [1.5]})
             stats = self.client.get("/api/stats")
             history = self.client.get("/api/jobs/history")
@@ -450,8 +452,9 @@ class WebControlPlaneTests(unittest.TestCase):
         first, _ = database.insert_account({"email": "one@example.com", "sso": "one"})
         second, _ = database.insert_account({"email": "two@example.com", "sso": "two"})
         with patch.object(self.server, "_get_database", return_value=database):
-            single = self.client.delete("/api/accounts/%s" % first)
-            bulk = self.client.request("DELETE", "/api/accounts", json={"ids": [second, second]})
+            scope = {"database_id": self.client.get("/api/accounts").json()["database_id"]}
+            single = self.client.delete("/api/accounts/%s" % first, params=scope)
+            bulk = self.client.request("DELETE", "/api/accounts", params=scope, json={"ids": [second, second]})
             invalid_bool = self.client.request("DELETE", "/api/accounts", json={"ids": [True]})
             invalid_float = self.client.request("DELETE", "/api/accounts", json={"ids": [1.5]})
         self.assertEqual(single.status_code, 200)
@@ -460,6 +463,81 @@ class WebControlPlaneTests(unittest.TestCase):
         self.assertEqual(invalid_bool.status_code, 400)
         self.assertEqual(invalid_float.status_code, 400)
         self.assertEqual(database.account_count(), 0)
+
+    def test_stale_account_selection_cannot_target_a_different_database(self):
+        first = self._new_database()
+        second = self._new_database()
+        first_id, _ = first.insert_account({"email": "first@example.test", "sso": "first"})
+        second_id, _ = second.insert_account({"email": "second@example.test", "sso": "second"})
+        self.assertEqual(first_id, second_id)
+
+        with patch.object(self.server, "_get_database", return_value=first):
+            old_scope = {"database_id": self.client.get("/api/accounts").json()["database_id"]}
+        with patch.object(self.server, "_get_database", return_value=second), \
+             patch.object(self.server.engine, "load_config"):
+            new_scope = {"database_id": self.client.get("/api/accounts").json()["database_id"]}
+            self.assertNotEqual(old_scope, new_scope)
+            for scope in (old_scope, {}):
+                with self.subTest(scope=scope):
+                    self.assertEqual(self.client.get("/api/accounts/%s" % second_id, params=scope).status_code, 409)
+                    self.assertEqual(self.client.delete("/api/accounts/%s" % second_id, params=scope).status_code, 409)
+                    self.assertEqual(self.client.request(
+                        "DELETE", "/api/accounts", params=scope, json={"ids": [second_id]},
+                    ).status_code, 409)
+                    self.assertEqual(self.client.post(
+                        "/api/accounts/export", params=scope, json={"ids": [second_id]},
+                    ).status_code, 409)
+                    self.assertEqual(self.client.post(
+                        "/api/reauth/start", params=scope, json={"ids": [second_id]},
+                    ).status_code, 409)
+                    self.assertIsNone(self.server._maintenance_state)
+            self.assertEqual(self.client.get(
+                "/api/accounts/%s" % second_id, params=new_scope,
+            ).json()["account"]["email"], "second@example.test")
+        self.assertEqual(first.account_count(), 1)
+        self.assertEqual(second.account_count(), 1)
+
+    def test_deletion_reserves_maintenance_until_database_operation_finishes(self):
+        for bulk in (False, True):
+            with self.subTest(bulk=bulk):
+                database = self._new_database()
+                account_id, _ = database.insert_account({"email": "one@example.test", "sso": "one"})
+                entered = threading.Event()
+                release = threading.Event()
+                original_delete = database.delete_accounts
+
+                def blocked_delete(ids):
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError("test did not release deletion")
+                    return original_delete(ids)
+
+                def delete():
+                    client = TestClient(self.server.app)
+                    if bulk:
+                        return client.request("DELETE", "/api/accounts", params=scope, json={"ids": [account_id]})
+                    return client.delete("/api/accounts/%s" % account_id, params=scope)
+
+                with patch.object(self.server, "_get_database", return_value=database), \
+                     patch.object(self.server.engine, "load_config"), \
+                     patch.object(database, "delete_accounts", side_effect=blocked_delete):
+                    scope = {"database_id": self.client.get("/api/accounts").json()["database_id"]}
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        future = executor.submit(delete)
+                        try:
+                            self.assertTrue(entered.wait(3))
+                            self.assertEqual(self.client.post("/api/start").status_code, 409)
+                            self.assertEqual(self.client.post(
+                                "/api/reauth/start", params=scope, json={"ids": [account_id]},
+                            ).status_code, 409)
+                            self.assertEqual(self.client.put(
+                                "/api/config", json={"database_path": "other.sqlite3"},
+                            ).status_code, 409)
+                        finally:
+                            release.set()
+                        self.assertEqual(future.result(timeout=5).status_code, 200)
+                self.assertIsNone(self.server._maintenance_state)
+                self.assertEqual(database.account_count(), 0)
 
     def test_account_api_rejects_invalid_date_filter(self):
         database = self._new_database()

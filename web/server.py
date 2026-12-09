@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import datetime
+import hashlib
 import os
 import threading
 import time
@@ -78,6 +79,18 @@ def _get_database():
             "[*] 读取账号列表时导入旧文件: %s | 新增 %s | 重复 %s | 格式错误 %s"
             % (Path(source).name, summary.imported, summary.duplicates, summary.malformed)
         )
+    return database
+
+
+def _database_id(database) -> str:
+    path = os.path.normcase(str(Path(database.path).resolve()))
+    return hashlib.sha256(path.encode("utf-8")).hexdigest()
+
+
+def _get_account_database(request: Request):
+    database = _get_database()
+    if request.query_params.get("database_id") != _database_id(database):
+        raise HTTPException(status_code=409, detail="账号数据库已变更或未指定，请刷新账号列表")
     return database
 
 
@@ -759,36 +772,39 @@ def list_accounts(
         grok2api_remote_status=grok2api_remote_status,
     )
     return JSONResponse(
-        content={"ok": True, **result, "limit": limit, "offset": offset},
+        content={"ok": True, **result, "limit": limit, "offset": offset, "database_id": _database_id(database)},
         headers={"Cache-Control": "no-store"},
     )
 
 
-def _require_account_edits_idle():
-    with _job_lock:
-        if _job_state["running"] or _maintenance_state is not None:
-            raise HTTPException(status_code=409, detail="任务运行期间不能删除账号")
+def _delete_accounts(request: Request, account_ids: list[int]) -> int:
+    kind = "account_delete"
+    _begin_maintenance(kind)
+    try:
+        with _job_lock:
+            engine.load_config()
+        return _get_account_database(request).delete_accounts(account_ids)
+    finally:
+        _end_maintenance(kind)
 
 
 @app.delete("/api/accounts")
 async def delete_accounts(request: Request):
     _require_local_origin(request)
-    _require_account_edits_idle()
     payload = await request.json()
     account_ids = payload.get("ids") if isinstance(payload, dict) else None
     if not isinstance(account_ids, list) or not account_ids:
         raise HTTPException(status_code=400, detail="请提供非空账号 ID 列表")
     if any(type(value) is not int or value < 1 for value in account_ids):
         raise HTTPException(status_code=400, detail="账号 ID 必须是正整数")
-    ids = account_ids
-    deleted = _get_database().delete_accounts(ids)
+    deleted = await run_in_threadpool(_delete_accounts, request, account_ids)
     return {"ok": True, "deleted_count": deleted, "legacy_files_unchanged": True}
 
 
 @app.get("/api/accounts/{account_id}")
 def get_account(account_id: int, request: Request):
     _require_local_origin(request)
-    account = _get_database().get_account(account_id)
+    account = _get_account_database(request).get_account(account_id)
     if account is None:
         raise HTTPException(status_code=404, detail="账号不存在")
     return JSONResponse(
@@ -800,8 +816,7 @@ def get_account(account_id: int, request: Request):
 @app.delete("/api/accounts/{account_id}")
 def delete_account(account_id: int, request: Request):
     _require_local_origin(request)
-    _require_account_edits_idle()
-    if not _get_database().delete_account(account_id):
+    if not _delete_accounts(request, [account_id]):
         raise HTTPException(status_code=404, detail="账号不存在")
     return {"ok": True, "deleted": True, "legacy_files_unchanged": True}
 
@@ -817,7 +832,7 @@ async def export_accounts(request: Request):
         raise HTTPException(status_code=400, detail="账号 ID 必须是正整数")
     ids = account_ids
     unique_ids = list(dict.fromkeys(ids))
-    rows = _get_database().export_accounts(unique_ids)
+    rows = _get_account_database(request).export_accounts(unique_ids)
     if len(rows) != len(unique_ids):
         raise HTTPException(status_code=404, detail="部分账号不存在")
     body = "".join(
@@ -915,11 +930,12 @@ async def start_reauthentication(request: Request):
     kind = "account_reauthentication"
     _begin_maintenance(kind)
     try:
-        engine.load_config()
+        with _job_lock:
+            engine.load_config()
         from reauth_jobs import ReauthManager, browser_login, refresh_integrations
 
         manager = ReauthManager(
-            _get_database(), browser_login, refresh_integrations,
+            _get_account_database(request), browser_login, refresh_integrations,
             _output_directory(), log=_append_log, on_finish=lambda: _end_maintenance(kind),
         )
         job_id = manager.start(ids)

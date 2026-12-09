@@ -34,6 +34,8 @@ Native registration writes SQLite first and then maintains the legacy TXT export
 
 ## Account APIs
 
+`GET /api/accounts` returns a `database_id` alongside the account list. Account detail, single/batch deletion, export and reauthentication start requests must pass that value as the `database_id` query parameter. Missing or stale values return HTTP 409; reload the account list before retrying. This binds numeric IDs to the configured database.
+
 The local WebUI exposes SQLite-backed endpoints:
 
 - `GET /api/accounts`: paginated account list with email search, registration/authorization/CPA/Grok2API status, provider, date, and registration-batch filters.
