@@ -13,7 +13,10 @@ from owned_signup_sandbox import signup_sandbox
 
 
 class SandboxFlowError(RuntimeError):
-    pass
+    def __init__(self, status, stage=""):
+        self.status = status
+        self.stage = stage
+        super().__init__(status)
 
 
 def _required_element(page, selector):
@@ -51,14 +54,21 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
         browser_context = managed_browser_session(profile_id, config)
 
     # Both browser modes receive the same, runtime-generated loopback-only URL.
+    stage = "sandbox_start"
     try:
         with signup_sandbox() as sandbox:
+            stage = "browser_open"
             with browser_context as session:
                 page = session.page
-                page.get(sandbox.signup_url)
+                stage = "signup_navigation"
+                if page.get(sandbox.signup_url) is False:
+                    raise SandboxFlowError("sandbox_navigation_failed")
+                stage = "signup_form"
                 _required_element(page, "css:input[name=email]").input("probe@example.test")
+                stage = "signup_submit"
                 _required_element(page, "css:#submit-registration").click()
 
+                stage = "verification_form"
                 code_field = _required_element(page, "css:input[name=code]")
                 parsed = urlsplit(page.url)
                 if parsed.hostname != "127.0.0.1" or parsed.path != "/verify":
@@ -71,13 +81,20 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
                     code = sandbox.state.verification_code(identifier)
                 except KeyError as exc:
                     raise SandboxFlowError("sandbox_unknown_request") from exc
+                stage = "verification_submit"
                 code_field.input(code)
                 _required_element(page, "css:#confirm-registration").click()
+                stage = "completion_check"
                 _required_element(page, "css:#signup-complete")
                 if not sandbox.state.completed(identifier):
                     raise SandboxFlowError("sandbox_completion_unverified")
+                stage = "browser_close"
+            stage = "sandbox_close"
+    except SandboxFlowError as exc:
+        exc.stage = exc.stage or stage
+        raise
     except BaseError as exc:
-        raise SandboxFlowError("sandbox_browser_failed") from exc
+        raise SandboxFlowError("sandbox_browser_failed", stage) from exc
 
     return {"ok": True, "backend": backend, "target": "loopback_signup_sandbox",
             "simulated": True}
