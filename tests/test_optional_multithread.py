@@ -102,15 +102,15 @@ class OptionalMultithreadTests(unittest.TestCase):
             def bind_runtime(self, _namespace):
                 return None
 
-            def start_browser(self, log_callback=None):
+            def start_browser(self, log_callback=None, cancel_callback=None):
                 self.browser = object()
                 self.page = object()
 
-            def restart_browser(self, log_callback=None, use_proxy=True):
-                self.stop_browser()
-                self.start_browser(log_callback=log_callback)
+            def restart_browser(self, log_callback=None, use_proxy=True, cancel_callback=None):
+                self.stop_browser(log_callback=log_callback)
+                self.start_browser(log_callback=log_callback, cancel_callback=cancel_callback)
 
-            def stop_browser(self):
+            def stop_browser(self, log_callback=None):
                 self.browser = None
                 self.page = None
 

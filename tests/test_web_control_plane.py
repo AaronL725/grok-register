@@ -293,6 +293,25 @@ class WebControlPlaneTests(unittest.TestCase):
 
         self.assertEqual(len(calls), 1)
 
+    def test_start_fails_closed_when_fingerprint_runtime_is_unavailable(self):
+        from adspower_registration import RegistrationProfileError
+
+        cfg = self._base_config()
+        cfg.update({
+            "adspower_enabled": True,
+            "adspower_managed_cli_registration": True,
+            "adspower_profile_ids": "p1",
+            "proxy_mode": "direct",
+        })
+        with patch.object(self.server.engine, "load_config", side_effect=self._fake_load(cfg)), patch(
+            "adspower_registration.validate_runtime",
+            side_effect=RegistrationProfileError("runtime_not_running"),
+        ), patch.object(self.server.engine, "run_registration_common") as run:
+            response = self.client.post("/api/start")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "runtime_not_running")
+        run.assert_not_called()
+
     def test_stop_uses_existing_cooperative_controller(self):
         cfg = self._base_config()
         entered = threading.Event()

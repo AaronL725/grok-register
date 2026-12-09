@@ -29,6 +29,7 @@ DEFAULT_CONFIG = {
     "adspower_managed_cli_readonly": False,
     "adspower_managed_cli_owned_page": False,
     "adspower_managed_cli_sessions": False,
+    "adspower_managed_cli_registration": False,
     "adspower_active_limit": 1,
     "adspower_kernel_version": "",
     "adspower_profile_limit": 1,
@@ -142,6 +143,7 @@ def validate_config_structure(raw):
         "proxy_pool_subscription_public_only", "proxy_pool_preflight_enabled",
         "adspower_enabled", "adspower_managed_cli_readonly",
         "adspower_managed_cli_owned_page", "adspower_managed_cli_sessions",
+        "adspower_managed_cli_registration",
     )
     for key in bool_keys:
         cfg[key] = _require_bool(cfg, key)
@@ -281,6 +283,16 @@ def validate_run_requirements(cfg):
             raise ConfigError("远端 token 入池需要旧版 app_key 或新版管理员账号密码")
     if cfg["cpa_export_enabled"] and cfg["cpa_copy_to_hotload"] and not cfg["cpa_hotload_dir"]:
         raise ConfigError("启用 CPA 热加载复制时必须配置 cpa_hotload_dir")
+    if cfg["adspower_managed_cli_registration"]:
+        if not cfg["adspower_enabled"]:
+            raise ConfigError("AdsPower 注册集成要求同时启用 adspower_enabled")
+        if not cfg["adspower_profile_ids"]:
+            raise ConfigError("AdsPower 注册集成至少需要选择一个既有环境 ID")
+        if cfg["proxy_mode"] != "direct":
+            raise ConfigError(
+                "AdsPower 注册集成要求 proxy_mode=direct；浏览器网络由指纹环境管理，"
+                "项目代理池不能同时接管同一请求"
+            )
     return cfg
 
 

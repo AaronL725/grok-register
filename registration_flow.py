@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from app_config import ConfigError, config as app_config
 from proxy_protocols import ProxyProtocolError
 from sso_risk import RegistrationRiskDenied
+from adspower_registration import RegistrationProfileError
 from proxy_pool import (
     ProxyAcquireCancelled,
     ProxyPoolError,
@@ -56,6 +57,7 @@ def _is_non_retryable_pre_submit_error(error):
         if isinstance(error, (
             ConfigError, ProxyConfigurationError, ProxyProtocolError,
             FileNotFoundError, PermissionError, ImportError, AttributeError,
+            RegistrationProfileError,
         )):
             return True
         if isinstance(error, ProxyPoolError) and classify_proxy_network_error(error) in (
@@ -674,7 +676,9 @@ def _run_batch_managed(settings, callbacks, observer, ops):
                 _notify_observer(observer, result, account, output, callbacks)
             if not continue_batch or result.cancelled: break
     finally:
-        _run_cleanup_safely(ops, callbacks, "任务结束")
+        cleaned = _run_cleanup_safely(ops, callbacks, "任务结束")
+        if not cleaned and app_config.get("adspower_managed_cli_registration"):
+            raise RuntimeError("AdsPower 环境关闭结果无法确认，任务按失败结束")
     return result
 
 

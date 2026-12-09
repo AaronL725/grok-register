@@ -167,13 +167,17 @@ def run_parallel_batch(count, callbacks, observer, runtime_namespace, accounts_o
 
         def worker_cleanup(reason):
             worker_log("%s: 关闭本 worker 注册浏览器" % reason)
-            browser_module.stop_browser()
+            browser_module.stop_browser(log_callback=worker_log)
 
         from registration_diagnostics import capture_failure_screenshot
 
         operations = RegistrationOperations(
-            start_browser=lambda: browser_module.start_browser(log_callback=worker_log),
-            restart_browser=lambda: browser_module.restart_browser(log_callback=worker_log),
+            start_browser=lambda: browser_module.start_browser(
+                log_callback=worker_log, cancel_callback=combined_cancelled
+            ),
+            restart_browser=lambda: browser_module.restart_browser(
+                log_callback=worker_log, cancel_callback=combined_cancelled
+            ),
             browser_missing=lambda: browser_module.browser is None,
             open_signup_page=lambda: browser_module.open_signup_page(
                 log_callback=worker_log, cancel_callback=combined_cancelled
@@ -247,7 +251,7 @@ def run_parallel_batch(count, callbacks, observer, runtime_namespace, accounts_o
             return batch
         finally:
             try:
-                browser_module.stop_browser()
+                browser_module.stop_browser(log_callback=worker_log)
             except Exception as exc:
                 worker_log("[Debug] worker 浏览器最终清理失败: %s" % exc)
 

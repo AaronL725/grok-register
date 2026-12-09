@@ -101,6 +101,7 @@ Grok Register 使用真实 Chromium / Chrome 完成注册流程，并把 GUI、C
 - 支持 **DuckMail / YYDS / Cloudflare 临时邮箱 / Cloud Mail / Outlook 邮箱池** 五种邮箱来源。
 - 支持 **GUI / CLI / WebUI** 三种操作入口。
 - 支持可选 **1–8 线程并发注册**；默认关闭。
+- 可选接入已验证的 AdsPower 专用 CLI：从已选既有指纹环境中按账号租用、限并发轮转，并在结束后只关闭环境、不删除环境。
 - 支持 `direct / single / pool` 代理模式、健康检查、冷却、订阅、固定/旋转节点和账号级稳定 Proxy Lease。
 - 代理池可混合解析 **HTTP / HTTPS / SOCKS / VLESS / VMess / Trojan / Hysteria2 / TUIC / Shadowsocks** 节点。
 - 支持注册后尝试开启 NSFW；失败不会丢失已经注册成功的账号。
@@ -301,7 +302,7 @@ SQLite 账号支持正常邮箱密码重新登录、SSO 更新、旧版 TXT 文�
 
 ## 配置说明
 
-AdsPower CLI 的独立只读诊断预览及尚未完成的验收项见 [AdsPower CLI 说明](docs/adspower-cli.md)。不接入注册流程。
+AdsPower CLI 的诊断、人工验收与批量注册调度见 [AdsPower CLI 说明](docs/adspower-cli.md)。注册集成默认关闭，仅在 Linux 专用运行时且显式启用 `adspower_managed_cli_registration` 后生效。
 
 项目启动时做结构校验，真正开始任务时再检查当前启用功能所需字段，因此可以先打开 GUI / WebUI 再逐步配置。
 
@@ -319,6 +320,7 @@ AdsPower CLI 的独立只读诊断预览及尚未完成的验收项见 [AdsPower
 | `proxy` | 单代理地址；`auto` 模式下留空即直连 |
 | `multi_thread_enabled` | 是否启用并发注册，默认 `false` |
 | `multi_thread_workers` | 并发 worker 数，范围 `1–8` |
+| `adspower_managed_cli_registration` | 是否让批量注册租用已选 AdsPower 环境；默认 `false`，要求 `proxy_mode=direct` |
 
 ### 邮箱服务
 
@@ -600,6 +602,7 @@ python grok_register_ttk.py retry-pending <pending文件> [输出文件]
 ├── registration_flow.py       # GUI / CLI / WebUI 共用注册状态机、批量编排与阶段感知重试
 ├── registration_parallel.py   # 可选多 worker 并发协调器
 ├── registration_browser.py    # Chromium 注册页面状态与提交逻辑
+├── adspower_registration.py   # 已选指纹环境的租约、限并发轮转与注册会话桥接
 ├── browser_runtime.py         # 共享 HTTP、Chromium Options 与代理注入
 ├── proxy_pool.py              # proxy_pool_v3 的兼容导出层
 ├── proxy_pool_v3.py           # 代理池核心：Source、Lease、健康度、冷却、刷新与 Probe

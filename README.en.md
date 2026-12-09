@@ -101,6 +101,7 @@ Key features:
 - Supports five email sources: **DuckMail / YYDS / Cloudflare temporary email / Cloud Mail / Outlook mailbox pool**.
 - Supports three interfaces: **GUI / CLI / WebUI**.
 - Supports optional **1–8 worker concurrent registration**; disabled by default.
+- Optional verified AdsPower CLI integration leases selected existing fingerprint profiles per account, rotates them with a concurrency cap, and closes without deleting saved profiles.
 - Supports `direct / single / pool` proxy modes, health checks, cooldowns, subscriptions, fixed/rotating nodes, and stable account-level Proxy Leases.
 - The proxy pool can parse mixed **HTTP / HTTPS / SOCKS / VLESS / VMess / Trojan / Hysteria2 / TUIC / Shadowsocks** nodes.
 - Can optionally attempt to enable NSFW after registration; failure does not discard an account that was already registered successfully.
@@ -305,7 +306,7 @@ See [Reauthentication and authorization recovery](docs/reauthentication.en.md).
 
 ## Configuration
 
-See [AdsPower CLI diagnostics preview](docs/adspower-cli.en.md) for the standalone read-only checks and outstanding acceptance criteria. This does not integrate with registration.
+See [AdsPower CLI integration](docs/adspower-cli.en.md) for diagnostics, manual acceptance and batch registration scheduling. Registration scheduling is disabled by default and requires the verified Linux-only managed runtime plus explicit `adspower_managed_cli_registration` opt-in.
 
 The project performs structural validation at startup and checks fields required by currently enabled features only when a task actually starts. This allows you to open the GUI / WebUI first and configure the project incrementally.
 
@@ -323,6 +324,7 @@ The project performs structural validation at startup and checks fields required
 | `proxy` | Single proxy address; in `auto` mode, leave empty for a direct connection |
 | `multi_thread_enabled` | Whether concurrent registration is enabled; default `false` |
 | `multi_thread_workers` | Number of concurrent workers, range `1–8` |
+| `adspower_managed_cli_registration` | Whether batch registration may lease selected AdsPower profiles; default `false`, requires `proxy_mode=direct` |
 
 ### Email services
 

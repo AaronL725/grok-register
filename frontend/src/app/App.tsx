@@ -222,6 +222,7 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
         kernelVersion={typeof config.adspower_kernel_version === 'string' ? config.adspower_kernel_version : ''}
         ownedSmokeEnabled={config.adspower_managed_cli_owned_page === true}
         sessionsEnabled={config.adspower_managed_cli_sessions === true}
+        registrationEnabled={config.adspower_managed_cli_registration === true}
         disabled={disabled || dirty.size > 0} />}
     </section>)}
   </div>
@@ -237,9 +238,9 @@ type AdsPowerDiagnostic = {
   checked_at?: string
 }
 
-function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, ownedSmokeEnabled, sessionsEnabled }: {
+function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, ownedSmokeEnabled, sessionsEnabled, registrationEnabled }: {
   language: Language; enabled: boolean; disabled: boolean
-  kernelVersion: string; ownedSmokeEnabled: boolean; sessionsEnabled: boolean
+  kernelVersion: string; ownedSmokeEnabled: boolean; sessionsEnabled: boolean; registrationEnabled: boolean
 }) {
   const [result, setResult] = useState<AdsPowerDiagnostic | null>(null)
   const [checking, setChecking] = useState(false)
@@ -284,6 +285,9 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       invalid_debug_address: ['AdsPower 返回了无效或非本机 CDP 地址，已拒绝连接', 'AdsPower returned an invalid or non-loopback CDP address; connection blocked'],
       browser_cleanup_failed: ['浏览器测试后的环境关闭操作失败，请手动检查并关闭', 'Failed to close the browser profile after the test; inspect and close it manually'],
       kernel_installation_unverified: ['内核下载或安装尚未确认完成，请检查官方 CLI 环境', 'Kernel download or installation is not confirmed complete; inspect the official CLI environment'],
+      managed_cli_platform_unavailable: ['指纹环境注册集成仅支持已验证的 Linux 专用 CLI 运行时', 'Registration with fingerprint profiles requires the verified Linux-only managed CLI runtime'],
+      profile_capacity_unavailable: ['已选环境均被占用或无法安全接管，请先关闭占用环境', 'All selected profiles are busy or cannot be safely claimed; close them before retrying'],
+      runtime_not_running: ['专用 AdsPower CLI 运行时尚未启动', 'The isolated AdsPower CLI runtime is not running'],
       invalid_kernel_version: ['请填写 Chrome 内核的 2–3 位版本号', 'Enter a 2–3 digit Chrome kernel version'],
       managed_sessions_disabled: ['请先保存并启用本机会话管理选项', 'Enable and save local session management first'],
       managed_profile_capacity_reached: ['已达到同时运行环境上限，请先关闭一个环境', 'Concurrent profile limit reached; close a managed profile first'],
@@ -364,7 +368,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const refreshSessions = async () => {
-    if (!sessionsEnabled) return
+    if (!sessionsEnabled && !registrationEnabled) return
     try {
       setManagedSessions(await api<{profiles: string[]; selected: string[]; capacity: number; count: number}>('/api/adspower/sessions'))
     } catch (error) {
@@ -488,7 +492,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
         disabled={disabled || lifecycleBusy || cliStatus !== 'running'}
         onClick={() => void lifecycle('stop')}>{zh ? '确认停止 CLI' : 'Confirm CLI stop'}</button>
     </div>}
-    {enabled && sessionsEnabled && !disabled && <div className="config-field">
+    {enabled && (sessionsEnabled || registrationEnabled) && !disabled && <div className="config-field">
       <div className="toolbar-actions">
         <strong>{zh ? '浏览器环境管理' : 'Browser profile sessions'}</strong>
         <button type="button" className="button button-quiet" disabled={!!sessionBusy}
@@ -501,12 +505,12 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
         const running = managedSessions.profiles.includes(profileId)
         return <div key={profileId} className="toolbar-actions">
           <span>{profileId} · {running ? (zh ? '项目已启动' : 'Managed') : (zh ? '未由项目启动' : 'Not managed')}</span>
-          <button type="button" className="button button-quiet" disabled={!!sessionBusy}
+          {(sessionsEnabled || running) && <button type="button" className="button button-quiet" disabled={!!sessionBusy}
             onClick={() => void manageSession(profileId, running ? 'stop' : 'start')}>
             {sessionBusy === profileId
               ? (zh ? '处理中…' : 'Working…')
               : running ? (zh ? '关闭此环境' : 'Close profile') : (zh ? '启动此环境' : 'Open profile')}
-          </button>
+          </button>}
         </div>
       })}
       {managedSessions?.profiles.filter(p => !managedSessions.selected.includes(p)).map(profileId =>
@@ -516,11 +520,13 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
             onClick={() => void manageSession(profileId, 'stop')}>{zh ? '关闭此环境' : 'Close profile'}</button>
         </div>)}
       {sessionMessage && <p className="muted">{sessionMessage}</p>}
-      <p className="muted">{zh
+      <p className="muted">{sessionsEnabled ? (zh
         ? '仅操作本机 CLI 及已保存的既有环境；不关闭外部启动的环境，不暴露 CDP 地址。'
-        : 'Only saved existing profiles in the verified local CLI; never closes externally opened profiles or exposes CDP addresses.'}</p>
+        : 'Only saved existing profiles in the verified local CLI; never closes externally opened profiles or exposes CDP addresses.')
+        : (zh ? '注册模式仅显示并允许关闭本项目已启动的环境，不允许手动启动新环境。'
+          : 'Registration mode only lists and closes profiles launched by this application; it cannot start new profiles.')}</p>
     </div>}
-    {enabled && (ownedSmokeEnabled || sessionsEnabled) && !disabled && kernelVersion && <div className="toolbar-actions">
+    {enabled && (ownedSmokeEnabled || sessionsEnabled || registrationEnabled) && !disabled && kernelVersion && <div className="toolbar-actions">
       <button type="button" className="button button-quiet"
         disabled={kernelBusy || cliStatus !== 'running'}
         onClick={() => void installKernel()}>{kernelBusy

@@ -16,6 +16,7 @@ browser = None
 page = None
 browser_proxy_bridge = None
 browser_started_with_proxy = False
+registration_profile_session = None
 cf_clearance = ""
 SIGNUP_URL = "https://accounts.x.ai/sign-up?redirect=grok-com"
 
@@ -245,9 +246,44 @@ def stop_browser_proxy_bridge():
             pass
     browser_proxy_bridge = None
 
-def start_browser(log_callback=None, use_proxy=True):
+
+def _start_registration_profile_browser(log_callback=None, cancel_callback=None):
+    global browser, page, registration_profile_session, browser_started_with_proxy
+    from adspower_registration import RegistrationProfileError, open_registration_browser
+
+    try:
+        session = open_registration_browser(
+            config, log_callback=log_callback, cancel_callback=cancel_callback
+        )
+    except RegistrationProfileError as exc:
+        if exc.status == "profile_schedule_cancelled":
+            raise_if_cancelled(cancel_callback)
+        raise
+    try:
+        remote_browser = session.browser
+        tabs = remote_browser.get_tabs()
+        remote_page = tabs[-1] if tabs else remote_browser.new_tab()
+    except Exception:
+        session.close()
+        raise
+    browser = remote_browser
+    page = remote_page
+    registration_profile_session = session
+    browser_started_with_proxy = False
+    if log_callback:
+        log_callback("[*] 注册浏览器后端: AdsPower 指纹环境")
+    return browser, page
+
+
+def start_browser(log_callback=None, use_proxy=True, cancel_callback=None):
     global browser, page, browser_proxy_bridge, browser_started_with_proxy
     _mark_registration_stage("browser_start")
+    if (globals().get("config") or {}).get("adspower_managed_cli_registration"):
+        if registration_profile_session is not None:
+            stop_browser(log_callback=log_callback)
+        return _start_registration_profile_browser(
+            log_callback=log_callback, cancel_callback=cancel_callback
+        )
     last_exc = None
     proxy_enabled = bool(use_proxy and get_configured_proxy())
     for attempt in range(1, 5):
@@ -296,9 +332,22 @@ def start_browser(log_callback=None, use_proxy=True):
         f"浏览器启动失败，已重试4次: {last_exc}"
     ) from last_exc
 
-def stop_browser():
-    global browser, page, browser_started_with_proxy
-    if browser is not None:
+def stop_browser(log_callback=None):
+    global browser, page, browser_started_with_proxy, registration_profile_session
+    profile_session = registration_profile_session
+    if profile_session is not None:
+        try:
+            profile_session.close()
+        except Exception as exc:
+            browser = None
+            page = None
+            browser_started_with_proxy = False
+            stop_browser_proxy_bridge()
+            if log_callback:
+                log_callback("[!] AdsPower 环境关闭失败，保留所有权记录: %s" % exc)
+            raise
+        registration_profile_session = None
+    elif browser is not None:
         try:
             browser.quit(del_data=True)
         except Exception:
@@ -308,14 +357,16 @@ def stop_browser():
     page = None
     browser_started_with_proxy = False
 
-def restart_browser(log_callback=None, use_proxy=True):
-    stop_browser()
-    return start_browser(log_callback=log_callback, use_proxy=use_proxy)
+def restart_browser(log_callback=None, use_proxy=True, cancel_callback=None):
+    stop_browser(log_callback=log_callback)
+    return start_browser(
+        log_callback=log_callback, use_proxy=use_proxy, cancel_callback=cancel_callback
+    )
 
 def cleanup_runtime_memory(log_callback=None, reason="定期清理"):
     if log_callback:
         log_callback(f"[*] {reason}: 关闭浏览器并清理内存")
-    stop_browser()
+    stop_browser(log_callback=log_callback)
     try:
         from cpa_xai.browser_confirm import shutdown_mint_browsers
         shutdown_mint_browsers()
@@ -430,7 +481,7 @@ def open_signup_page(log_callback=None, cancel_callback=None):
     raise_if_cancelled(cancel_callback)
     if browser is None:
         _mark_registration_stage("browser_start")
-        start_browser(log_callback=log_callback)
+        start_browser(log_callback=log_callback, cancel_callback=cancel_callback)
         if log_callback:
             log_callback("[*] 浏览器已启动")
 
