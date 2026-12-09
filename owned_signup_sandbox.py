@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 import re
 
 
-_TEST_EMAIL = re.compile(r"[A-Za-z0-9._+-]{1,64}@example\\.test\\Z")
+_TEST_EMAIL = re.compile(r"[A-Za-z0-9._+-]{1,64}@example\.test\Z")
 
 
 class SandboxState:
