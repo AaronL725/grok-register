@@ -1,0 +1,73 @@
+name: AdsPower owned sandbox acceptance (automatic)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/adspower-owned-sandbox-auto.yml'
+      - 'owned_browser_session.py'
+      - 'owned_signup_e2e.py'
+      - 'owned_signup_sandbox.py'
+      - 'scripts/adspower_container_live.py'
+      - 'adspower_installer.py'
+      - 'adspower_runtime.py'
+      - 'adspower_runtime_process.py'
+      - 'adspower_sessions.py'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'requirements-web.txt'
+
+permissions:
+  contents: read
+
+# Share the manual workflow's group so the selected test profile is never
+# opened concurrently by the two acceptance workflows.
+concurrency:
+  group: adspower-live-readonly
+  cancel-in-progress: false
+
+jobs:
+  owned-sandbox:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: adspower-acceptance
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build optional same-user image without credentials
+        run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-live .
+
+      - name: Verify one existing test profile and the owned loopback sandbox
+        env:
+          ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
+          ADS_ACCEPTANCE_PROFILE_ID: ${{ secrets.ADS_ACCEPTANCE_PROFILE_ID }}
+          ADS_ACCEPTANCE_KERNEL_VERSION: ${{ vars.ADS_ACCEPTANCE_KERNEL_VERSION || '157' }}
+          ADS_ACCEPTANCE_RUN_CONTAINER: "true"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ADS_API_KEY:-}" ] || [ -z "${ADS_ACCEPTANCE_PROFILE_ID:-}" ]; then
+            echo "Owned sandbox acceptance: FAILED (account_or_profile_secret_missing)"
+            exit 1
+          fi
+          if [[ ! "${ADS_ACCEPTANCE_KERNEL_VERSION:-}" =~ ^[0-9]{2,3}$ ]]; then
+            echo "Owned sandbox acceptance: FAILED (invalid_kernel_version)"
+            exit 1
+          fi
+          docker run --rm --platform linux/amd64 --network host --shm-size 1g \
+            --security-opt no-new-privileges:true \
+            --env ADS_API_KEY --env ADS_ACCEPTANCE_PROFILE_ID \
+            --env ADS_ACCEPTANCE_KERNEL_VERSION --env ADS_ACCEPTANCE_RUN_CONTAINER \
+            --env API_PORT=50329 \
+            grok-register:adspower-live python -m scripts.adspower_container_live
+          {
+            echo "### AdsPower automatic owned sandbox acceptance"
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Owned loopback signup sandbox and browser lifecycle | PASS |"
+            echo "| Vendor HTTP per-request authentication | Not run (separate manual test) |"
+          } >> "$GITHUB_STEP_SUMMARY"
