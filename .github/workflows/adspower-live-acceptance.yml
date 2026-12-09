@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       run_container_smoke:
-        description: "Also build the optional same-user Linux Docker image and verify official CLI/kernel/CDP plus managed profiles"
+        description: "Also verify CLI/kernel/CDP, owned loopback signup sandbox, and managed profiles in a Linux Docker image"
         required: true
         type: boolean
         default: false
@@ -196,7 +196,7 @@ jobs:
       - name: Build optional same-user image without credentials
         run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-live .
 
-      - name: Verify real standalone CLI, kernel, CDP and owned profile in a container
+      - name: Verify real CLI, kernel, CDP, owned signup sandbox and managed profile in a container
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
           ADS_ACCEPTANCE_PROFILE_ID: ${{ secrets.ADS_ACCEPTANCE_PROFILE_ID }}
@@ -224,6 +224,7 @@ jobs:
             echo "| Check | Result |"
             echo "| --- | --- |"
             echo "| Official CLI, Chrome kernel, owned-page CDP and managed sessions | PASS |"
+            echo "| Owned loopback signup sandbox | PASS |"
             echo ""
             echo "Vendor raw HTTP request authentication is tested separately in the native job."
           } >> "$GITHUB_STEP_SUMMARY"

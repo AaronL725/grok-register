@@ -40,6 +40,9 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
                 return_value={"installed": True}))
             smoke = stack.enter_context(patch.object(live, "smoke_owned_page_via_managed_cli",
                 return_value={"ok": True, "access_model": "managed_cli_local_process"}))
+            signup = stack.enter_context(patch("owned_signup_e2e.run_owned_signup",
+                return_value={"ok": True, "backend": "adspower",
+                              "target": "loopback_signup_sandbox", "simulated": True}))
             open_profile = stack.enter_context(patch.object(live, "start_managed_profile",
                 return_value={"status": "running"}))
             listing = stack.enter_context(patch.object(live, "list_managed_sessions",
@@ -50,6 +53,7 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
         start.assert_called_once()
         kernel.assert_called_once_with("157")
         self.assertEqual(smoke.call_args.args[0], profile)
+        signup.assert_called_once_with("adspower", profile_id=profile, config=smoke.call_args.args[1])
         self.assertEqual(open_profile.call_args.args[0], profile)
         self.assertEqual(listing.call_count, 3)
         close_profile.assert_called_once()

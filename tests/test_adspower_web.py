@@ -380,6 +380,20 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(success.headers["cache-control"], "no-store")
         execute.assert_called_once_with("adspower", profile_id="owned1", config=cfg)
 
+    def test_owned_signup_browser_error_is_reported_as_test_failure(self):
+        from owned_signup_e2e import SandboxFlowError
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True, adspower_profile_ids="owned1")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("owned_signup_e2e.run_owned_signup",
+                 side_effect=SandboxFlowError("sandbox_browser_failed")):
+            response = self.client.post("/api/adspower/sandbox-signup", json={
+                "profile_id": "owned1", "confirm": True,
+            })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "sandbox_browser_failed")
+
     def test_owned_signup_sandbox_blocks_remote_and_disabled_requests(self):
         self.assertEqual(self.client.post("/api/adspower/sandbox-signup", json={
             "profile_id": "owned1", "confirm": True,

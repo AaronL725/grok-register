@@ -77,6 +77,16 @@ def run_once():
                 or smoke.get("access_model") != "managed_cli_local_process"):
             raise ContainerAcceptanceError("container_cdp_smoke_unverified")
 
+        # The browser dependency is available inside the built image; keep the
+        # credential-free import preflight independent of that dependency.
+        from owned_signup_e2e import run_owned_signup
+
+        print("Container stage: real loopback signup sandbox verification")
+        signup = run_owned_signup("adspower", profile_id=profile, config=config)
+        if signup != {"ok": True, "backend": "adspower",
+                      "target": "loopback_signup_sandbox", "simulated": True}:
+            raise ContainerAcceptanceError("container_signup_sandbox_unverified")
+
         # Exercise the durable manual profile manager independently of the
         # short-lived page smoke: one explicit open, list, and confirmed close.
         claimed = False
@@ -116,7 +126,7 @@ def main():
             safe = "container_acceptance_failed"
         print("Container live acceptance: FAILED (" + safe + ")")
         return 1
-    print("Container live acceptance: PASS (official CLI, kernel, CDP, managed sessions)")
+    print("Container live acceptance: PASS (official CLI, kernel, CDP, owned signup sandbox, managed sessions)")
     print("Raw vendor HTTP per-request authentication remains a separate check.")
     return 0
 

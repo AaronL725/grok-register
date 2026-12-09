@@ -80,6 +80,18 @@ test('AdsPower runtime, registration opt-in, and owned-page controls stay explic
   assert.ok(fields.includes("toggle('adspower_managed_cli_registration'"))
 })
 
+test('owned-page diagnostic buttons honor saved selection and stale refreshes are ignored', async () => {
+  const app = await read('../src/app/App.tsx')
+  const panel = app.slice(app.indexOf('function AdsPowerDiagnostics'), app.indexOf('function OverviewPage'))
+  assert.ok(panel.includes('setSelectedProfiles(listing.selected)'))
+  assert.ok(panel.includes('!selectedProfiles.includes(profile.profile_id)'))
+  assert.ok(panel.includes('!selectedProfiles.includes(profileId)'))
+  const refresh = panel.slice(panel.indexOf('const refreshRuntime ='), panel.indexOf('const lifecycle ='))
+  assert.ok(refresh.includes('++runtimeRequestVersion.current'))
+  assert.ok((refresh.match(/requestVersion !== runtimeRequestVersion.current/g) || []).length >= 4)
+  assert.ok(refresh.includes('requestVersion === runtimeRequestVersion.current'))
+})
+
 test('settings cannot be edited while a configuration save is in flight', async () => {
   const app = await read('../src/app/App.tsx')
   assert.ok(app.includes('disabled={isBusy || saving || configLoading || !configLoaded}'))

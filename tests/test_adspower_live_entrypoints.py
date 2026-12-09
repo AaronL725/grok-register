@@ -42,6 +42,7 @@ class LiveEntrypointTests(unittest.TestCase):
         self.assertIn('echo "| Selected browser and owned-page CDP | PASS |"', workflow)
         self.assertIn('echo "| Durable project-managed profile lifecycle | PASS |"', workflow)
         self.assertIn('echo "| Official CLI, Chrome kernel, owned-page CDP and managed sessions | PASS |"', workflow)
+        self.assertIn('echo "| Owned loopback signup sandbox | PASS |"', workflow)
         self.assertIn('echo "| Vendor raw HTTP per-request Key enforcement | FAIL', workflow)
         self.assertIn("if python scripts/adspower_live_ci.py verify; then", workflow)
         self.assertNotIn("continue-on-error: true", workflow)

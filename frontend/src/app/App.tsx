@@ -254,6 +254,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [profiles, setProfiles] = useState<Array<{profile_id: string; name: string; group_name: string}>>([])
   const [catalogAccess, setCatalogAccess] = useState<string | null>(null)
+  const [selectedProfiles, setSelectedProfiles] = useState<string[]>([])
+  const runtimeRequestVersion = useRef(0)
   const [managedSessions, setManagedSessions] = useState<{profiles: string[]; selected: string[]; capacity: number; count: number} | null>(null)
   const [sessionBusy, setSessionBusy] = useState<string | null>(null)
   const [sessionMessage, setSessionMessage] = useState('')
@@ -282,6 +284,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       browser_test_disabled: ['请先开启并保存本机专用 CLI 的自有页面测试选项', 'Enable and save the isolated CLI owned-page test option first'],
       browser_status_unverified: ['无法确认该环境是否已开启，已拒绝重复启动', 'Cannot verify whether this profile is already open; refusing to start'],
       browser_page_unverified: ['浏览器连接或受控测试页验证失败', 'Browser connection or owned-page verification failed'],
+      sandbox_page_contract_failed: ['自有沙箱页面缺少预期元素', 'Expected owned sandbox element is missing'],
+      sandbox_browser_failed: ['自有沙箱浏览器操作失败', 'Owned sandbox browser operation failed'],
       invalid_debug_address: ['AdsPower 返回了无效或非本机 CDP 地址，已拒绝连接', 'AdsPower returned an invalid or non-loopback CDP address; connection blocked'],
       browser_cleanup_failed: ['浏览器测试后的环境关闭操作失败，请手动检查并关闭', 'Failed to close the browser profile after the test; inspect and close it manually'],
       kernel_installation_unverified: ['内核下载或安装尚未确认完成，请检查官方 CLI 环境', 'Kernel download or installation is not confirmed complete; inspect the official CLI environment'],
@@ -323,11 +327,12 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   useEffect(() => {
     if (!enabled || disabled) return
     let cancelled = false
+    const requestVersion = ++runtimeRequestVersion.current
     // A lightweight local-only status check enables the correct button.
     // Do not contact npm merely because the settings panel was opened.
     void api<{status: string}>('/api/adspower/cli-status')
-      .then(data => { if (!cancelled) setCliStatus(data.status) })
-      .catch(() => { if (!cancelled) setCliStatus('unverified') })
+      .then(data => { if (!cancelled && requestVersion === runtimeRequestVersion.current) setCliStatus(data.status) })
+      .catch(() => { if (!cancelled && requestVersion === runtimeRequestVersion.current) setCliStatus('unverified') })
     return () => { cancelled = true }
   }, [enabled, disabled])
 
@@ -354,11 +359,12 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       await refresh()
       // The package is installed even if a separate status probe fails.
       // Do not misreport a successful install as an installation failure.
+      const requestVersion = ++runtimeRequestVersion.current
       try {
         const state = await api<{status: string}>('/api/adspower/cli-status')
-        setCliStatus(state.status)
+        if (requestVersion === runtimeRequestVersion.current) setCliStatus(state.status)
       } catch {
-        setCliStatus('unverified')
+        if (requestVersion === runtimeRequestVersion.current) setCliStatus('unverified')
       }
       setPreview({ ...preview, installed_version: preview.version })
     } catch (error) {
@@ -393,25 +399,33 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const refreshRuntime = async () => {
+    const requestVersion = ++runtimeRequestVersion.current
     setInstallationError('')
     try {
       const cli = await api<{status: string}>('/api/adspower/cli-status')
+      if (requestVersion !== runtimeRequestVersion.current) return
       setCliStatus(cli.status)
       const state = await api<{status: string}>('/api/adspower/runtime-status')
+      if (requestVersion !== runtimeRequestVersion.current) return
       setRuntime(state.status)
-      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>; access_model?: string}>('/api/adspower/profiles')
+      const listing = await api<{profiles: Array<{profile_id: string; name: string; group_name: string}>; selected: string[]; access_model?: string}>('/api/adspower/profiles')
+      if (requestVersion !== runtimeRequestVersion.current) return
       setProfiles(listing.profiles)
+      setSelectedProfiles(listing.selected)
       setCatalogAccess(listing.access_model ?? null)
     } catch (error) {
+      if (requestVersion !== runtimeRequestVersion.current) return
       setProfiles([])
+      setSelectedProfiles([])
       setCatalogAccess(null)
       setInstallationError(readableError(error))
     } finally {
-      await refreshSessions()
+      if (requestVersion === runtimeRequestVersion.current) await refreshSessions()
     }
   }
   const lifecycle = async (action: 'start' | 'stop') => {
     if (lifecycleBusy) return
+    runtimeRequestVersion.current += 1
     setLifecycleBusy(true)
     setInstallationError('')
     try {
@@ -437,7 +451,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const testOwnedPage = async (profileId: string) => {
-    if (smokeBusy || sandboxBusy) return
+    if (smokeBusy || sandboxBusy || !selectedProfiles.includes(profileId)) return
     setSmokeBusy(true)
     setSmokeMessage('')
     try {
@@ -450,7 +464,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const testOwnedSandbox = async (profileId: string) => {
-    if (sandboxBusy || smokeBusy) return
+    if (sandboxBusy || smokeBusy || !selectedProfiles.includes(profileId)) return
     setSandboxBusy(true)
     setSandboxMessage('')
     try {
@@ -480,7 +494,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     {enabled && preview && preview.installed_version === preview.version && <p className="muted">
       {zh ? '已安装 CLI ' : 'CLI installed: '}{preview.version}{zh ? '；尚未验证运行时连接。' : '; runtime connectivity is unverified.'}</p>}
     {enabled && !disabled && <div className="toolbar-actions">
-      <button className="button button-quiet" type="button" onClick={() => void refreshRuntime()}>
+      <button className="button button-quiet" type="button" disabled={lifecycleBusy || installing} onClick={() => void refreshRuntime()}>
         {zh ? '检查运行时与既有环境' : 'Check runtime and existing profiles'}
       </button>
       {runtime && <span className="muted">Local API: {runtime}{runtime === 'reachable' && (zh ? '（仅可达，不代表云端认证）' : ' (reachable only; cloud authentication unverified)')}</span>}
@@ -540,13 +554,14 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       : 'Catalog provided by the isolated local CLI process, not per-request API Key verification. Separately enable the single-profile owned-page test to verify browser kernel and CDP connectivity.'}</p>}
     {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
       <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
+      {!selectedProfiles.includes(profile.profile_id) && <span className="muted">{zh ? '未保存为测试环境' : 'Not saved for testing'}</span>}
       <button type="button" className="button button-quiet"
-        disabled={disabled || smokeBusy || sandboxBusy}
+        disabled={disabled || smokeBusy || sandboxBusy || !selectedProfiles.includes(profile.profile_id)}
         onClick={() => void testOwnedPage(profile.profile_id)}>
         {zh ? '测试自有页面（已保存选择才可用）' : 'Test owned page (saved selection only)'}
       </button>
       {ownedSmokeEnabled && <button type="button" className="button button-quiet"
-        disabled={disabled || smokeBusy || sandboxBusy}
+        disabled={disabled || smokeBusy || sandboxBusy || !selectedProfiles.includes(profile.profile_id)}
         onClick={() => void testOwnedSandbox(profile.profile_id)}>
         {sandboxBusy ? (zh ? '验证沙箱中…' : 'Testing sandbox…')
           : (zh ? '验证自有注册沙箱（模拟账号）' : 'Test owned signup sandbox (simulated)')}
