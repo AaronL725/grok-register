@@ -197,3 +197,15 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 **同一已有环境的访问顺序**：原生 Linux `live-readonly` 必须先完成，Docker `live-container` 才启动，避免两台 Runner 同时抢占相同的浏览器环境。由于已知严格 HTTP 认证负向校验仍可能失败，Docker Job 在原生 Job 标记失败但已结束时仍会运行；取消整项工作流时则不启动 Docker Job。
 
 供应商原生 Local API 的安全校验并未因上述修复改变。官方文档描述的是客户端中“**启用安全校验后**”每次请求必须验证 Key；官方 CLI 的公开启动参数只明确支持 `ads start -k <KEY>` 作为**启动凭证**，没有查到可确认单独启用逐请求安全校验的正式 CLI 参数。故应将“错误/空 Key 也被接受”记录为已验证的运行时安全事实，而不是把命令行成功登录等同于 HTTP API 安全，也不能直接断言供应商存在何种内部实现 bug。有关启用方法须由 AdsPower 官方确认。
+
+
+## 通用浏览器会话契约（自有页面测试）
+
+新增 `owned_browser_session.py`，定义两个明确区分生命周期的短时会话：
+
+- `local_browser_session(options)`：新建原生 `DrissionPage.Chromium` 和空白标签页，退出时关闭标签并调用 `browser.quit(del_data=True)` 清理该临时目录。
+- `managed_browser_session(profile_id, config)`：通过已有的、已验证的 `temporary_managed_browser` 获取 AdsPower Chromium，然后**新建标签页**；退出时关闭标签，再由官方 CLI 核验和关闭该已选择的浏览器环境，**绝不调用** `browser.quit(del_data=True)` 删除已保存的环境。
+
+两者均提供只读的 `session.browser`、`session.page`、`session.backend` 属性，便于在自有页面测试中验证通用 DrissionPage 页面接口与清理行为。当前自有页面 CDP 冒烟测试已经使用 AdsPower 会话契约。新增测试覆盖正常退出、调用者异常以及创建标签失败。
+
+**范围说明**：这只是通用浏览器生命周期适配层，不改变 `registration_browser.py` 的第三方注册路径，也不对接批量账号注册、挑战绕过或多身份轮换；不能将此 PR 的 CI 成功解读为原注册 Worker 接入完成。供应商 HTTP API 未强制鉴权的问题保持独立追踪。
