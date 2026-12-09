@@ -79,10 +79,18 @@ def run_once():
 
         # The browser dependency is available inside the built image; keep the
         # credential-free import preflight independent of that dependency.
-        from owned_signup_e2e import run_owned_signup
+        from owned_signup_e2e import SandboxFlowError, run_owned_signup
 
         print("Container stage: real loopback signup sandbox verification")
-        signup = run_owned_signup("adspower", profile_id=profile, config=config)
+        try:
+            signup = run_owned_signup("adspower", profile_id=profile, config=config)
+        except SandboxFlowError as exc:
+            stages = {"sandbox_start", "browser_open", "signup_navigation", "signup_form",
+                      "signup_submit", "verification_form", "verification_submit",
+                      "completion_check", "browser_close", "sandbox_close"}
+            print("Owned sandbox failure stage: " +
+                  (exc.stage if exc.stage in stages else "unknown"))
+            raise
         if signup != {"ok": True, "backend": "adspower",
                       "target": "loopback_signup_sandbox", "simulated": True}:
             raise ContainerAcceptanceError("container_signup_sandbox_unverified")
