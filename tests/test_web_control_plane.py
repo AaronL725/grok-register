@@ -359,6 +359,40 @@ class WebControlPlaneTests(unittest.TestCase):
         self.assertIn("new-line", next_page["entries"][0]["line"])
 
 
+    def test_log_instance_change_replays_new_stream_from_start(self):
+        self.server._append_log("new stream")
+        current = self.client.get("/api/logs").json()
+        self.assertTrue(current["instance"])
+        stale = self.client.get("/api/logs", params={"after": 1000, "instance": "old-instance"}).json()
+        self.assertEqual(stale["instance"], current["instance"])
+        self.assertEqual(stale["entries"], current["entries"])
+        same = self.client.get("/api/logs", params={
+            "after": current["latest"], "instance": current["instance"],
+        }).json()
+        self.assertEqual(same["entries"], [])
+
+    def test_history_detail_rejects_database_switch(self):
+        first, second = self._new_database(), self._new_database()
+        first_run = first.create_registration_run(1)
+        second_run = second.create_registration_run(1)
+        self.assertEqual(first_run, second_run)
+        with patch.object(self.server, "_get_database", return_value=first):
+            scope = {"database_id": self.client.get("/api/jobs/history").json()["database_id"]}
+        with patch.object(self.server, "_get_database", return_value=second):
+            latest = self.client.get("/api/jobs/history").json()["database_id"]
+            self.assertNotEqual(scope["database_id"], latest)
+            for path in (
+                "/api/jobs/history/%s/attempts" % first_run,
+                "/api/jobs/history/%s/attempts/1/screenshot" % first_run,
+                "/api/reauth/jobs/1", "/api/stats",
+            ):
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.get(path, params=scope).status_code, 409)
+            self.assertEqual(self.client.get(
+                "/api/jobs/history/%s/attempts" % second_run,
+                params={"database_id": latest},
+            ).status_code, 200)
+
     def _new_database(self):
         from storage.database import Database
 
