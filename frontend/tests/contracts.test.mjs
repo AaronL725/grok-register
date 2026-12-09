@@ -205,6 +205,20 @@ test('account workspace covers filtering, detail, export, delete and reauthentic
   assert.ok(accounts.includes('new Blob([text]'))
 })
 
+test('account requests carry the database identity of the displayed list', async () => {
+  const accounts = await read('../src/app/accounts/AccountsPage.tsx')
+  assert.ok(accounts.includes('currentDatabaseId.current !== result.database_id'))
+  assert.ok(accounts.includes('setDatabaseId(result.database_id)'))
+  assert.ok(accounts.includes("'?database_id=' + encodeURIComponent(databaseId)"))
+  for (const endpoint of [
+    "'/api/accounts/' + id", "'/api/accounts'", "'/api/accounts/export'", "'/api/reauth/start'",
+  ]) assert.ok(accounts.includes('accountPath(' + endpoint + ')'), 'unscoped account request: ' + endpoint)
+  const reset = accounts.slice(accounts.indexOf('if (currentDatabaseId.current !== result.database_id)'), accounts.indexOf('setItems(result.items)'))
+  assert.ok(reset.includes('setSelected(new Set())'))
+  assert.ok(reset.includes('++detailRequestVersion.current'))
+  assert.ok(reset.includes('setDetail(null)'))
+})
+
 test('history workspace exposes registration attempts, reauthentication jobs and screenshot previews', async () => {
   const history = await read('../src/app/history/HistoryPage.tsx')
   for (const endpoint of [
