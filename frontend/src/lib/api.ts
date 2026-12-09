@@ -164,6 +164,8 @@ export type ProxyPreflight = ProxySnapshot & {
 
 export type MailboxPool = {
   path: string
+  version: string
+  load_error?: string
   data: string
   count: number
   invalid: number
