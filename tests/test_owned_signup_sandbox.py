@@ -3,11 +3,19 @@ from contextlib import contextmanager
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import os
+from pathlib import Path
+import tempfile
 import unittest
 
+from DrissionPage.errors import ElementNotFoundError, PageDisconnectedError
+from DrissionPage.items import NoneElement
+
 from owned_signup_sandbox import signup_sandbox
-from owned_signup_e2e import SandboxFlowError, run_owned_signup
+from owned_signup_e2e import (
+    SandboxFlowError, _native_sandbox_options, _required_element, run_owned_signup,
+)
 
 
 def request(url, fields=None):
@@ -35,11 +43,13 @@ class LoopbackSignupTests(unittest.TestCase):
             self.assertFalse(sandbox.state.completed(identifier))
             code = sandbox.state.verification_code(identifier)
             endpoint = f"http://127.0.0.1:{parsed.port}/verify"
-            status, _, _ = request(endpoint, {
-                "token": token, "id": identifier, "code": "invalid",
-            })
-            self.assertEqual(status, 422)
-            self.assertFalse(sandbox.state.completed(identifier))
+            for invalid in ("invalid", "１２３４５６", "验证码", "12345", "1234567"):
+                with self.subTest(code=invalid):
+                    status, _, _ = request(endpoint, {
+                        "token": token, "id": identifier, "code": invalid,
+                    })
+                    self.assertEqual(status, 422)
+                    self.assertFalse(sandbox.state.completed(identifier))
             status, _, html = request(endpoint, {
                 "token": token, "id": identifier, "code": code,
             })
@@ -62,6 +72,7 @@ class LoopbackSignupTests(unittest.TestCase):
                 "email": "example@example.test",
             })[0], 404)
             self.assertEqual(request(endpoint + "?token=wrong")[0], 404)
+            self.assertEqual(request(endpoint + "?" + urlencode({"token": "错误"}))[0], 404)
             self.assertEqual(request(endpoint + f"?token={token}&x=invalid")[0], 200)
 
     def test_state_disappears_when_server_exits(self):
@@ -182,6 +193,42 @@ class DualBrowserContractTests(unittest.TestCase):
             with self.assertRaises(SandboxFlowError):
                 run_owned_signup("chromium", options="native-test-options")
         self.assertEqual(events, ["closed"])
+
+    def test_actual_drission_missing_element_contract(self):
+        page = Mock()
+        page.ele.return_value = NoneElement()
+        with self.assertRaisesRegex(SandboxFlowError, "sandbox_page_contract_failed"):
+            _required_element(page, "css:#missing")
+        page.ele.side_effect = ElementNotFoundError()
+        with self.assertRaisesRegex(SandboxFlowError, "sandbox_page_contract_failed"):
+            _required_element(page, "css:#missing")
+
+    def test_browser_disconnect_is_normalized_after_context_cleanup(self):
+        events = []
+        page = Mock()
+        page.get.side_effect = PageDisconnectedError()
+
+        @contextmanager
+        def session(_options):
+            try:
+                yield type("Session", (), {"page": page})()
+            finally:
+                events.append("closed")
+
+        with patch("owned_signup_e2e.local_browser_session", session):
+            with self.assertRaisesRegex(SandboxFlowError, "sandbox_browser_failed") as error:
+                run_owned_signup("chromium", options="native-test-options")
+        self.assertIsInstance(error.exception.__cause__, PageDisconnectedError)
+        self.assertEqual(events, ["closed"])
+
+    def test_native_options_use_explicit_deployment_browser_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "chromium"
+            path.touch()
+            with patch.dict(os.environ, {"CHROME_PATH": str(path)}):
+                options = _native_sandbox_options()
+            self.assertEqual(options.browser_path, str(path))
+            self.assertTrue(options.is_headless)
 
     def test_rejects_unselected_profile_and_unknown_backend(self):
         with self.assertRaisesRegex(ValueError, "selected_existing_profile_required"):
