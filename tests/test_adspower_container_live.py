@@ -100,6 +100,21 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
         self.assertEqual(output.call_args.args[0],
                          "Container live acceptance: FAILED (sandbox_navigation_failed)")
 
+    def test_exception_chain_reports_types_without_messages(self):
+        try:
+            try:
+                raise ValueError("private-token-in-original-error")
+            except ValueError as exc:
+                raise RuntimeError("private-profile-in-cleanup-error") from exc
+        except RuntimeError as exc:
+            with patch("builtins.print") as output:
+                live._report_exception_chain(exc)
+        messages = [call.args[0] for call in output.call_args_list]
+        self.assertEqual(messages, [
+            "Acceptance exception: RuntimeError",
+            "Acceptance exception: ValueError",
+        ])
+
     def test_errors_never_print_key_or_profile(self):
         with patch.dict(os.environ, {"ADS_ACCEPTANCE_RUN_CONTAINER": "true"}), patch.object(
             live, "run_once", side_effect=RuntimeError("private-key:real-profile-id")
@@ -107,6 +122,9 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
             self.assertEqual(live.main(), 1)
         self.assertEqual(output.call_args.args[0],
                          "Container live acceptance: FAILED (container_acceptance_failed)")
+        self.assertRegex(output.call_args_list[0].args[0],
+                         r"^Acceptance exception: RuntimeError at adspower_container_live\.py:[0-9]+$")
+        self.assertNotIn("private-key:real-profile-id", str(output.call_args_list))
 
 
 if __name__ == "__main__":

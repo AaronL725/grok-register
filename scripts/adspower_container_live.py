@@ -122,6 +122,30 @@ def run_once():
                 raise ContainerAcceptanceError("container_runtime_cleanup_unverified") from exc
 
 
+def _report_exception_chain(error):
+    """Report exception types and fixed source locations, never exception text."""
+    from traceback import walk_tb
+
+    source_files = {
+        "adspower_container_live.py", "owned_signup_e2e.py",
+        "owned_signup_sandbox.py", "owned_browser_session.py",
+    }
+    seen = set()
+    while error is not None and id(error) not in seen and len(seen) < 8:
+        seen.add(id(error))
+        kind = type(error).__name__
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,100}", kind):
+            kind = "UnknownException"
+        locations = []
+        for frame, line in walk_tb(error.__traceback__):
+            filename = Path(frame.f_code.co_filename).name
+            if filename in source_files:
+                locations.append(f"{filename}:{line}")
+        print("Acceptance exception: " + kind +
+              (" at " + " -> ".join(locations) if locations else ""))
+        error = error.__cause__ or error.__context__
+
+
 def main():
     if os.environ.get("ADS_ACCEPTANCE_RUN_CONTAINER") != "true":
         print("Container live acceptance: NOT RUN (explicit opt-in required)")
@@ -129,6 +153,7 @@ def main():
     try:
         run_once()
     except Exception as exc:
+        _report_exception_chain(exc)
         safe = getattr(exc, "status", None)
         if not isinstance(safe, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,100}", safe):
             safe = "container_acceptance_failed"
