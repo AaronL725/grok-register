@@ -196,3 +196,15 @@ Inside the ephemeral container, it uses the app's own installer to install pinne
 **One selected profile, sequential jobs:** `live-container` now waits until `live-readonly` finishes, to avoid simultaneously opening the same existing profile from different hosted runners. The container job continues if native strict HTTP-negative controls fail after finishing; canceling the workflow prevents container launch.
 
 This does not change vendor raw HTTP Local API security. Official documentation describes mandatory API-key validation **when security verification is enabled** in the AdsPower client. Public standalone CLI documentation explicitly supports `ads start -k <KEY>` as the bootstrap credential, but no confirmed standalone CLI option that enables per-request authentication was found. Missing/incorrect HTTP Keys being accepted is therefore a verified security state for the tested setup, not proof of the vendor's internal root cause. Official AdsPower guidance is needed to establish how to enable enforcement in standalone CLI.
+
+
+## Shared browser session contract (owned-page tests)
+
+`owned_browser_session.py` exposes two deliberately distinct, short-lived browser lifecycles:
+
+- `local_browser_session(options)`: creates a new DrissionPage Chromium and a blank tab, then closes the tab and calls `browser.quit(del_data=True)` for its disposable local profile.
+- `managed_browser_session(profile_id, config)`: uses the already verified `temporary_managed_browser` controller to obtain an existing AdsPower Chromium, creates a **fresh tab**, and closes that tab before the official CLI verifies/closes the selected profile. It **never** calls `browser.quit(del_data=True)` on a saved AdsPower environment.
+
+Both expose the same read-only `session.browser`, `session.page`, and `session.backend` attributes for self-owned page testing. The actual owned-page CDP smoke now uses the shared AdsPower session contract; unit tests cover normal exit, caller exceptions and tab-creation failure.
+
+**Scope:** this is a browser lifecycle adapter, not an integration into `registration_browser.py` or any third-party bulk-account signup, challenge bypass, or identity rotation. Passing CI must not be labeled as existing registration Worker acceptance. The vendor's raw HTTP API authentication issue remains separately tracked.
