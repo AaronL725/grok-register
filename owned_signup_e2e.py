@@ -29,6 +29,17 @@ def _required_element(page, selector):
     return element
 
 
+def _submit(element, backend):
+    # SunBrowser 157 does not acknowledge DrissionPage's raw CDP mouse events.
+    # This owned fixture verifies form state and HTTP flow, not pointer input.
+    element.click(by_js=backend == "adspower")
+
+
+def _require_post(sandbox, path):
+    if not sandbox.state.wait_for_post(path):
+        raise SandboxFlowError("sandbox_submit_unconfirmed")
+
+
 def _native_sandbox_options():
     """Apply deployment settings without loading project proxy or extension."""
     from DrissionPage import ChromiumOptions
@@ -67,7 +78,8 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
                 stage = "signup_form"
                 _required_element(page, "css:input[name=email]").input("probe@example.test")
                 stage = "signup_submit"
-                _required_element(page, "css:#submit-registration").click()
+                _submit(_required_element(page, "css:#submit-registration"), backend)
+                _require_post(sandbox, "/signup")
 
                 stage = "verification_form"
                 code_field = _required_element(page, "css:input[name=code]")
@@ -84,7 +96,8 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
                     raise SandboxFlowError("sandbox_unknown_request") from exc
                 stage = "verification_submit"
                 code_field.input(code)
-                _required_element(page, "css:#confirm-registration").click()
+                _submit(_required_element(page, "css:#confirm-registration"), backend)
+                _require_post(sandbox, "/verify")
                 stage = "completion_check"
                 _required_element(page, "css:#signup-complete")
                 if not sandbox.state.completed(identifier):
@@ -93,6 +106,8 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
             stage = "sandbox_close"
     except SandboxFlowError as exc:
         exc.stage = exc.stage or stage
+        if sandbox is not None:
+            exc.post_counts = sandbox.state.post_counts()
         raise
     except TimeoutError as exc:
         failure = SandboxFlowError("sandbox_timeout", stage)
