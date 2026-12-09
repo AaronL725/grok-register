@@ -208,3 +208,16 @@ This does not change vendor raw HTTP Local API security. Official documentation 
 Both expose the same read-only `session.browser`, `session.page`, and `session.backend` attributes for self-owned page testing. The actual owned-page CDP smoke now uses the shared AdsPower session contract; unit tests cover normal exit, caller exceptions and tab-creation failure.
 
 **Scope:** this is a browser lifecycle adapter, not an integration into `registration_browser.py` or any third-party bulk-account signup, challenge bypass, or identity rotation. Passing CI must not be labeled as existing registration Worker acceptance. The vendor's raw HTTP API authentication issue remains separately tracked.
+
+
+## Owned signup sandbox end-to-end acceptance (added 2026-12-09)
+
+`owned_signup_sandbox.py` and `owned_signup_e2e.py` use the shared `BrowserSession` contract introduced in PR #152. A temporary self-owned HTTP server exercises page loading, simulated email entry, form submission, in-memory verification and completion in the **same page flow** for native Chromium or one explicitly selected AdsPower profile. The server binds only to `127.0.0.1` on a random port, requires a fresh per-run token and accepts only `@example.test` addresses. **No real accounts, email delivery or third-party signup site is involved.**
+
+- Native Chromium manual run: `python -m scripts.owned_signup_e2e --backend chromium --confirm`.
+- Manually selected existing AdsPower profile: save `adspower_enabled=true`, `adspower_managed_cli_owned_page=true` and the selected `adspower_profile_ids`, start the project's verified managed CLI under the same trusted Linux user, then run `python -m scripts.owned_signup_e2e --backend adspower --profile-id SAVED_ID --confirm`.
+- In the local WebUI, refresh the saved profile catalog and click **Test owned signup sandbox (simulated)**. The endpoint requires a loopback same-origin POST, explicit confirmation and a saved existing profile that is not already open.
+- Credential-free CI: `python -m pytest -q tests/test_owned_signup_sandbox.py tests/test_owned_browser_session.py tests/test_adspower_web.py`. Coverage includes actual loopback HTTP requests, rejected inputs and missing tokens, shared browser-page behavior, cleanup on failure and local-only endpoint authorization. CI does not launch a real AdsPower browser automatically.
+- Existing AdsPower profile data must be retained; official managed CLI control handles profile shutdown and validation. Never dispose of an existing managed profile as a native temporary Chromium directory.
+
+This isolated sandbox is **not** connected to third-party bulk-signup workers, profile/fingerprint rotation or raw vendor HTTP authentication. The previously passing self-owned `data:` CDP smoke does not establish that this new browser E2E flow has passed a live profile test. Keep all Local API and CDP ports private.

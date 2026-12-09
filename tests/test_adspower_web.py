@@ -355,5 +355,44 @@ class AdsPowerWebTests(unittest.TestCase):
         self.assertEqual(response.json()["detail"], "managed_profile_capacity_reached")
 
 
+    def test_owned_signup_sandbox_requires_saved_profile_and_confirmation(self):
+        cfg = dict(DEFAULT_CONFIG, adspower_enabled=True,
+                   adspower_managed_cli_owned_page=True, adspower_profile_ids="owned1")
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=cfg
+        ), patch("owned_signup_e2e.run_owned_signup", return_value={
+            "ok": True, "backend": "adspower",
+            "target": "loopback_signup_sandbox", "simulated": True,
+        }) as execute:
+            missing = self.client.post("/api/adspower/sandbox-signup", json={
+                "profile_id": "owned1", "confirm": False,
+            })
+            unselected = self.client.post("/api/adspower/sandbox-signup", json={
+                "profile_id": "unselected", "confirm": True,
+            })
+            success = self.client.post("/api/adspower/sandbox-signup", json={
+                "profile_id": "owned1", "confirm": True,
+            })
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(unselected.status_code, 409)
+        self.assertEqual(success.status_code, 200)
+        self.assertTrue(success.json()["simulated"])
+        self.assertEqual(success.headers["cache-control"], "no-store")
+        execute.assert_called_once_with("adspower", profile_id="owned1", config=cfg)
+
+    def test_owned_signup_sandbox_blocks_remote_and_disabled_requests(self):
+        self.assertEqual(self.client.post("/api/adspower/sandbox-signup", json={
+            "profile_id": "owned1", "confirm": True,
+        }).status_code, 403)
+        with patch.object(server, "_require_local_installer"), patch.object(
+            server, "_load_config_if_idle", return_value=dict(DEFAULT_CONFIG)
+        ), patch("owned_signup_e2e.run_owned_signup") as execute:
+            response = self.client.post("/api/adspower/sandbox-signup", json={
+                "profile_id": "owned1", "confirm": True,
+            })
+        self.assertEqual(response.status_code, 409)
+        execute.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

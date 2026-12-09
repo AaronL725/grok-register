@@ -497,6 +497,34 @@ async def adspower_smoke(request: Request):
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
+@app.post("/api/adspower/sandbox-signup")
+async def adspower_sandbox_signup(request: Request):
+    """Explicit single-profile E2E against this process's loopback-only fixture."""
+    _require_local_installer(request, write=True)
+    cfg = _load_config_if_idle()
+    if not cfg.get("adspower_enabled") or not cfg.get("adspower_managed_cli_owned_page"):
+        raise HTTPException(status_code=409, detail="请先启用单环境自有页面测试")
+    payload = await request.json()
+    if (not isinstance(payload, dict) or payload.get("confirm") is not True
+            or type(payload.get("profile_id")) is not str):
+        raise HTTPException(status_code=400, detail="必须手动确认一个已保存的环境")
+    from adspower_runtime import selected_profile_ids
+    from adspower_runtime_process import ProcessError
+    from owned_signup_e2e import SandboxFlowError, run_owned_signup
+
+    if payload["profile_id"] not in selected_profile_ids(cfg):
+        raise HTTPException(status_code=409, detail="未选择或未保存此环境")
+    try:
+        result = await run_in_threadpool(
+            run_owned_signup, "adspower", profile_id=payload["profile_id"], config=cfg
+        )
+    except ProcessError as exc:
+        raise HTTPException(status_code=409, detail=exc.status) from exc
+    except SandboxFlowError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 @app.put("/api/config")
 async def put_config(request: Request):
     _require_local_origin(request)
