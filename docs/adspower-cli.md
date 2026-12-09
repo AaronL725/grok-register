@@ -209,3 +209,16 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 两者均提供只读的 `session.browser`、`session.page`、`session.backend` 属性，便于在自有页面测试中验证通用 DrissionPage 页面接口与清理行为。当前自有页面 CDP 冒烟测试已经使用 AdsPower 会话契约。新增测试覆盖正常退出、调用者异常以及创建标签失败。
 
 **范围说明**：这只是通用浏览器生命周期适配层，不改变 `registration_browser.py` 的第三方注册路径，也不对接批量账号注册、挑战绕过或多身份轮换；不能将此 PR 的 CI 成功解读为原注册 Worker 接入完成。供应商 HTTP API 未强制鉴权的问题保持独立追踪。
+
+
+## 自有注册沙箱端到端验收（2026-12-09 新增）
+
+新增 `owned_signup_sandbox.py` 和 `owned_signup_e2e.py`，利用 #152 的 `BrowserSession` 契约，在**本机临时 HTTP 服务器**上测试页面加载、模拟邮箱输入、提交、模拟验证码确认和完成页；两种浏览器后端走相同的测试逻辑。服务器只监听 `127.0.0.1` 的随机端口，使用每次运行随机生成的访问令牌，只接受 `@example.test` 模拟邮箱；数据只在内存中存在。**不会生成第三方账号、发送邮件或连接第三方注册网站。**
+
+- 原生 Chromium 手动验收：`python -m scripts.owned_signup_e2e --backend chromium --confirm`。
+- 已有 AdsPower 环境手动验收：先保存 `adspower_enabled=true`、`adspower_managed_cli_owned_page=true` 和允许的 `adspower_profile_ids`，在同一可信 Linux 用户下启动项目托管 CLI，执行 `python -m scripts.owned_signup_e2e --backend adspower --profile-id 已保存ID --confirm`。
+- WebUI 中刷新已选环境列表后，可点击「验证自有注册沙箱（模拟账号）」。入口复用本机同源 POST 限制，须明确确认，只会启动一个已保存且未被打开的环境。
+- 无凭证 CI 运行 `python -m pytest -q tests/test_owned_signup_sandbox.py tests/test_owned_browser_session.py tests/test_adspower_web.py`，验证本地真实 HTTP 请求、错误输入、无令牌访问拒绝、两个后端的一致页面逻辑、异常时清理和 UI 权限。CI 不会自动启动真实 AdsPower 环境。
+- 已有 AdsPower 环境必须保留；测试结束时通过现有受验证的官方 CLI 生命周期关闭，本代码绝不使用原生临时配置目录删除方式处理该环境。
+
+这是一项独立的自有沙箱工程能力，**不将环境调度接入现有第三方批量注册 Worker，不做指纹或身份轮换，不修改供应商 HTTP 逐请求鉴权行为**。先前验证通过的自有 `data:` 页面/CDP 实机检查也不等价于这项新沙箱已通过真实浏览器验收。生产环境必须继续保持 Loopback/CDP 端口不可公开访问。
