@@ -90,6 +90,16 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
                 live.run_once()
         stop.assert_called_once()
 
+    def test_sandbox_error_code_survives_live_report(self):
+        from owned_signup_e2e import SandboxFlowError
+        with patch.dict(os.environ, {"ADS_ACCEPTANCE_RUN_CONTAINER": "true"}), patch.object(
+            live, "run_once", side_effect=SandboxFlowError(
+                "sandbox_navigation_failed", "signup_navigation")
+        ), patch("builtins.print") as output:
+            self.assertEqual(live.main(), 1)
+        self.assertEqual(output.call_args.args[0],
+                         "Container live acceptance: FAILED (sandbox_navigation_failed)")
+
     def test_errors_never_print_key_or_profile(self):
         with patch.dict(os.environ, {"ADS_ACCEPTANCE_RUN_CONTAINER": "true"}), patch.object(
             live, "run_once", side_effect=RuntimeError("private-key:real-profile-id")
