@@ -587,21 +587,13 @@ async def put_config(request: Request):
 @app.get("/api/mailboxes/outlook")
 def get_outlook_mailboxes(request: Request):
     _require_local_origin(request)
-    from outlook_mailbox_pool import load_outlook_mailbox_pool
+    from outlook_mailbox_pool import load_outlook_mailbox_editor
     cfg = _load_config_if_idle()
     try:
-        summary = load_outlook_mailbox_pool(cfg.get("outlook_accounts_file", ""))
-    except Exception as exc:
+        summary = load_outlook_mailbox_editor(cfg.get("outlook_accounts_file", ""))
+    except OSError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return JSONResponse({
-        "ok": True,
-        "path": summary["path"],
-        "data": summary["data"],
-        "count": summary["count"],
-        "invalid": summary["invalid"],
-        "duplicates": summary["duplicates"],
-        "accounts": summary["accounts"],
-    })
+    return JSONResponse({"ok": True, **summary})
 
 
 @app.put("/api/mailboxes/outlook")
@@ -610,7 +602,9 @@ async def put_outlook_mailboxes(request: Request):
     payload = await request.json()
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), str):
         raise HTTPException(status_code=400, detail="请求必须包含字符串字段 data")
-    from outlook_mailbox_pool import save_outlook_mailbox_pool
+    from outlook_mailbox_pool import (
+        MailboxEditConflict, mailbox_file_version, resolve_mailbox_path, save_outlook_mailbox_pool,
+    )
     with _job_lock:
         if _job_state["running"]:
             raise HTTPException(status_code=409, detail="任务运行期间不能修改 Outlook 邮箱池")
@@ -618,21 +612,32 @@ async def put_outlook_mailboxes(request: Request):
             raise HTTPException(status_code=409, detail="维护操作期间不能修改 Outlook 邮箱池")
         engine.load_config()
         previous = dict(engine.config)
-        path = payload.get("path", previous.get("outlook_accounts_file", ""))
+        source = previous.get("outlook_accounts_file", "")
+        path = payload.get("path", source)
+        version = payload.get("version")
         try:
+            if not isinstance(version, str) or version != mailbox_file_version(source):
+                raise MailboxEditConflict("邮箱池或配置路径已变更，请重新加载后再保存")
             candidate = engine.validate_config_structure({
                 **previous, "outlook_accounts_file": path,
             })
-            summary = save_outlook_mailbox_pool(candidate["outlook_accounts_file"], payload["data"])
-            if candidate["outlook_accounts_file"] != previous["outlook_accounts_file"]:
-                engine.config.clear()
-                engine.config.update(candidate)
-                try:
-                    engine.save_config()
-                except Exception:
+            target = candidate["outlook_accounts_file"]
+            if resolve_mailbox_path(target) == resolve_mailbox_path(source):
+                summary = save_outlook_mailbox_pool(target, payload["data"], expected_version=version)
+            else:
+                def commit_path():
                     engine.config.clear()
-                    engine.config.update(previous)
-                    raise
+                    engine.config.update(candidate)
+                    try:
+                        engine.save_config()
+                    except Exception:
+                        engine.config.clear()
+                        engine.config.update(previous)
+                        raise
+
+                summary = save_outlook_mailbox_pool(target, payload["data"], commit_new_path=commit_path)
+        except MailboxEditConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except (ValueError, RuntimeError, OSError, engine.ConfigError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     _append_log("[*] Outlook 邮箱池已保存: %s 个账号" % summary["count"])
