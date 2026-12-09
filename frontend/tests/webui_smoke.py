@@ -59,8 +59,8 @@ def check_webui(tab):
                 case '/api/proxy-pool/status':
                     return respond({nodes: [], sources: {}, mode: 'direct'});
                 case '/api/mailboxes/outlook':
-                    return state.mailboxError ? respond({detail: 'fixture unreadable file'}, 400) :
-                        respond({path: 'fixture.txt', data: '', count: 0, invalid: 0, duplicates: []});
+                    return respond({path: 'fixture.txt', data: '', count: 0, invalid: 0, duplicates: [], version: 'fixture-v1',
+                        ...(state.mailboxError ? {load_error: 'fixture unreadable file'} : {})});
                 default: return original(input, init);
             }
         };

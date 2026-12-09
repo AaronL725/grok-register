@@ -37,7 +37,8 @@ class OutlookWebApiTests(unittest.TestCase):
             path = Path(tmp) / "outlook.txt"
             loader = self._load_for_path(path)
             with patch.object(self.server.engine, "load_config", side_effect=loader):
-                put = self.client.put("/api/mailboxes/outlook", json={"data": row})
+                version = self.client.get("/api/mailboxes/outlook").json()["version"]
+                put = self.client.put("/api/mailboxes/outlook", json={"data": row, "version": version})
                 self.assertEqual(put.status_code, 200)
                 self.assertEqual(put.headers.get("cache-control"), "no-store")
                 self.assertEqual(put.headers.get("x-content-type-options"), "nosniff")
@@ -49,6 +50,61 @@ class OutlookWebApiTests(unittest.TestCase):
                 config = self.client.get("/api/config").json()["config"]
                 self.assertEqual(config["outlook_accounts_file"], str(path))
                 self.assertNotIn("secret-refresh-token", repr(config))
+
+    def test_stale_editor_cannot_overwrite_file_or_changed_source(self):
+        first = "first@example.test----pw----client----token----auto\n"
+        second = "second@example.test----pw----client----token----auto\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pool.txt"
+            path.write_text(first, encoding="utf-8")
+            with patch.object(self.server.engine, "load_config", side_effect=self._load_for_path(path)):
+                version = self.client.get("/api/mailboxes/outlook").json()["version"]
+                saved = self.client.put("/api/mailboxes/outlook", json={"data": second, "version": version})
+                self.assertEqual(saved.status_code, 200)
+                self.assertNotEqual(saved.json()["version"], version)
+                for payload in ({"data": first}, {"data": first, "version": version}):
+                    self.assertEqual(self.client.put("/api/mailboxes/outlook", json=payload).status_code, 409)
+                self.assertEqual(path.read_text(encoding="utf-8"), second)
+            with patch.object(self.server.engine, "load_config", side_effect=self._load_for_path(Path(tmp) / "other.txt")):
+                response = self.client.put("/api/mailboxes/outlook", json={"data": first, "version": saved.json()["version"]})
+                self.assertEqual(response.status_code, 409)
+
+    def test_path_change_preserves_existing_target_and_rolls_back_new_file(self):
+        row = "sample@example.test----pw----client----token----auto\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.txt"
+            target = Path(tmp) / "target.txt"
+            source.write_text(row, encoding="utf-8")
+            target.write_bytes(b"existing target")
+            with patch.object(self.server.engine, "load_config", side_effect=self._load_for_path(source)), patch.object(
+                self.server.engine, "save_config", side_effect=self.server.engine.ConfigError("fixture failure")
+            ) as save:
+                version = self.client.get("/api/mailboxes/outlook").json()["version"]
+                payload = {"data": row, "version": version, "path": str(target)}
+                response = self.client.put("/api/mailboxes/outlook", json=payload)
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(target.read_bytes(), b"existing target")
+                save.assert_not_called()
+                target.unlink()
+                response = self.client.put("/api/mailboxes/outlook", json=payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(target.exists())
+                self.assertEqual(source.read_text(encoding="utf-8"), row)
+                self.assertEqual(self.server.engine.config["outlook_accounts_file"], str(source))
+                save.assert_called_once()
+
+    def test_invalid_file_can_be_replaced_with_its_current_revision(self):
+        row = "sample@example.test----pw----client----token----auto\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pool.txt"
+            path.write_bytes(b"\xff")
+            with patch.object(self.server.engine, "load_config", side_effect=self._load_for_path(path)):
+                snapshot = self.client.get("/api/mailboxes/outlook").json()
+                self.assertTrue(snapshot["load_error"])
+                self.assertEqual(snapshot["data"], "")
+                response = self.client.put("/api/mailboxes/outlook", json={"data": row, "version": snapshot["version"]})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(path.read_text(encoding="utf-8"), row)
 
     def test_health_api_returns_only_safe_status_and_no_store_headers(self):
         row = "u@example.com----pw----client----secret-refresh-token----auto\n"

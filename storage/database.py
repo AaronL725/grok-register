@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import uuid
 
 from filelock import FileLock
 
@@ -176,10 +177,19 @@ class Database:
         self.path = str(Path(raw_path).expanduser())
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
+        self.file_identity = self.current_file_identity()
+        self.instance_id = uuid.uuid4().hex
         try:
             os.chmod(self.path, 0o600)
         except OSError:
             pass
+
+    def current_file_identity(self):
+        try:
+            stat = os.stat(self.path)
+        except FileNotFoundError:
+            return None
+        return stat.st_dev, stat.st_ino
 
     def _connect(self):
         connection = sqlite3.connect(self.path, timeout=30)

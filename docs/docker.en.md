@@ -74,12 +74,16 @@ docker compose exec -u root app chown grok:grok /app/config/config.json
 docker compose restart app
 ```
 
-Back up the configuration and data:
+Back up the configuration and data: finish active tasks and stop all services using these volumes first. SQLite uses WAL mode; archiving a live data directory cannot guarantee a consistent backup. These commands archive the persistent volumes using one-off containers while the service is stopped:
 
 ```bash
-docker compose exec -T app tar -czf - -C /app/config . > grok-register-config.tar.gz
-docker compose exec -T app tar -czf - -C /app/data . > grok-register-data.tar.gz
+docker compose stop app
+docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /app/config . > grok-register-config.tar.gz
+docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /app/data . > grok-register-data.tar.gz
+docker compose start app
 ```
+
+Check that both archive commands succeed before relying on the backup. For restoration, stop every database user, restore the complete matching data volume (never mix SQLite main and WAL files from different backups), then restart the service. Back up custom paths outside the volumes separately.
 
 ## Runtime notes
 

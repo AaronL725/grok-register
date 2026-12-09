@@ -166,9 +166,11 @@ class ReviewWebFixTests(unittest.TestCase):
                 server._maintenance_state = None
             with patch.object(server.engine, "load_config", side_effect=load), \
                  patch.object(server.engine, "save_config") as save:
-                result = TestClient(server.app).put(
+                client = TestClient(server.app)
+                version = client.get("/api/mailboxes/outlook").json()["version"]
+                result = client.put(
                     "/api/mailboxes/outlook",
-                    json={"path": candidate, "data": "invalid"},
+                    json={"path": candidate, "data": "invalid", "version": version},
                 )
             self.assertEqual(result.status_code, 400)
             self.assertEqual(server.engine.config["outlook_accounts_file"], original)
@@ -193,9 +195,12 @@ class ReviewWebFixTests(unittest.TestCase):
                 server._maintenance_state = None
             with patch.object(server.engine, "load_config", side_effect=load), \
                  patch.object(server.engine, "save_config") as save:
-                result = TestClient(server.app).put(
+                client = TestClient(server.app)
+                version = client.get("/api/mailboxes/outlook").json()["version"]
+                result = client.put(
                     "/api/mailboxes/outlook",
-                    json={"path": candidate, "data": "u@example.com----pw----client----refresh----auto\n"},
+                    json={"path": candidate, "data": "u@example.com----pw----client----refresh----auto\n",
+                          "version": version},
                 )
             self.assertEqual(result.status_code, 200)
             self.assertEqual(server.engine.config["outlook_accounts_file"], candidate)

@@ -747,7 +747,7 @@ function MailboxPage({ pool, test, language, busy, dirty, onReload, onSave, onTe
     <section className="surface mailbox-editor">
       <div className="surface-heading"><div><h2>{t(language, 'mailboxData')}</h2><p>{t(language, 'mailboxFormat')}</p></div>{dirty && <span className="dirty-count">{t(language, 'unsaved')}</span>}</div>
       <label className="config-field"><span className="field-label">{t(language, 'mailboxPath')}</span>
-        <input value={pool?.path || ''} disabled={busy || !pool} onChange={event => onPathChange(event.target.value)} spellCheck={false} /></label>
+        <input value={pool?.path || ''} disabled={busy || !pool} onChange={event => onPathChange(event.target.value)} spellCheck={false} /><small className="muted">{language === 'zh' ? '如需编辑另一份已有文件，请先在设置中切换路径并加载。' : 'To edit another existing file, change its path in settings and load it first.'}</small></label>
       <label className="config-field mailbox-textarea"><span className="field-label">{t(language, 'mailboxData')}</span>
         <textarea value={pool?.data || ''} disabled={busy || !pool} onChange={event => onDataChange(event.target.value)} spellCheck={false} autoComplete="off" /></label>
       <div className="mailbox-actions"><div className="toolbar-actions">
@@ -826,6 +826,7 @@ export function App() {
   const [mailboxDirty, setMailboxDirty] = useState(false)
   const [savedMailboxPath, setSavedMailboxPath] = useState('')
   const [mailboxError, setMailboxError] = useState('')
+  const [mailboxRecovery, setMailboxRecovery] = useState<MailboxPool | null>(null)
   const mailboxRequestVersion = useRef(0)
   const [mailboxTest, setMailboxTest] = useState<MailboxTest | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -915,6 +916,12 @@ export function App() {
     try {
       const data = await api<MailboxResponse>('/api/mailboxes/outlook')
       if (version !== mailboxRequestVersion.current) return
+      setMailboxRecovery(null)
+      if (data.load_error) {
+        setMailboxRecovery(data)
+        setMailboxError(data.load_error)
+        return
+      }
       setMailbox(data)
       setMailboxDirty(false)
       setMailboxTest(null)
@@ -950,6 +957,7 @@ export function App() {
     setMailbox(null)
     setMailboxDirty(false)
     setMailboxError('')
+    setMailboxRecovery(null)
     setMailboxTest(null)
   }, [savedMailboxPath])
 
@@ -1084,13 +1092,12 @@ export function App() {
     try {
       if (action === 'reload') {
         await refreshMailbox()
-        setNotice({ text: t(language, 'loadPool') })
       } else if (action === 'save' && mailbox) {
-        const result = await put<{ ok: boolean; path: string; count: number; accounts?: MailboxPool['accounts'] }>('/api/mailboxes/outlook', {
-          path: mailbox.path, data: mailbox.data,
+        const result = await put<{ ok: boolean; path: string; version: string; count: number; accounts?: MailboxPool['accounts'] }>('/api/mailboxes/outlook', {
+          path: mailbox.path, data: mailbox.data, version: mailbox.version,
         })
         setMailbox(previous => previous ? {
-          ...previous, path: result.path, count: result.count, invalid: 0, duplicates: [],
+          ...previous, path: result.path, version: result.version, count: result.count, invalid: 0, duplicates: [],
           accounts: result.accounts,
         } : previous)
         setConfig(previous => ({ ...previous, outlook_accounts_file: result.path }))
@@ -1098,6 +1105,8 @@ export function App() {
         setDirty(previous => { const next = new Set(previous); next.delete('outlook_accounts_file'); return next })
         setHealth(null)
         setMailboxDirty(false)
+        setMailboxError('')
+        setMailboxRecovery(null)
         setMailboxTest(null)
         setNotice({ text: t(language, 'mailboxSaved') })
       } else if (mailbox) {
@@ -1195,7 +1204,7 @@ export function App() {
           onDiscard={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }}
           onReload={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }} />}
         {page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
-        {page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox({ path: savedMailboxPath, data: '', count: 0, invalid: 0, duplicates: [] }); setMailboxDirty(true); setMailboxError('') }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button></section>}
+        {page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button>{mailboxRecovery && <button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox(mailboxRecovery); setMailboxDirty(true); setMailboxError(''); setMailboxRecovery(null) }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button>}</section>}
         {page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}
           onDataChange={value => { setMailbox(previous => previous ? { ...previous, data: value } : previous); setMailboxTest(null); setMailboxDirty(true) }}

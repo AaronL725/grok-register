@@ -34,7 +34,7 @@ Native registration writes SQLite first and then maintains the legacy TXT export
 
 ## Account APIs
 
-`GET /api/accounts` returns a `database_id` alongside the account list. Account detail, single/batch deletion, export and reauthentication start requests must pass that value as the `database_id` query parameter. Missing or stale values return HTTP 409; reload the account list before retrying. This binds numeric IDs to the configured database.
+`GET /api/accounts` returns a `database_id` alongside the account list. Account detail, single/batch deletion, export and reauthentication start requests must pass that value as the `database_id` query parameter. Missing or stale values return HTTP 409; reload the account list before retrying. This binds numeric IDs to the current cached database instance, not just its path. Restarting the WebUI or replacing the database file with a different file invalidates old IDs. Normal SQLite writes do not invalidate the scope. Stop all processes using the database before restoring a backup (including in-place restores); do not replace an active SQLite database or its WAL files.
 
 The local WebUI exposes SQLite-backed endpoints:
 
@@ -50,3 +50,7 @@ The local WebUI exposes SQLite-backed endpoints:
 Failed and retrying browser attempts capture a screenshot before final browser cleanup. Screenshots are stored under `diagnostics/registration/` beside the configured SQLite database (under `data/diagnostics/registration/` by default). On POSIX systems, the directory and files use `0700` and `0600` permissions; screenshot errors are logged but never replace the original registration result. Attempts that fail before an account exists remain discoverable through the batch-attempt endpoint.
 
 Account endpoints that expose or mutate account data require same-origin local WebUI requests. Account list responses omit passwords and SSO values; account details, attempt tracebacks, screenshot paths, and explicit exports are sensitive and remain local-only.
+
+## Local file editor
+
+`GET /api/mailboxes/outlook` includes an opaque `version` for the configured file, including a missing file. For an unreadable file the response includes `load_error` and an empty draft; the WebUI requires an explicit choice before replacing it. `PUT /api/mailboxes/outlook` requires the version read by the editor; stale or missing versions return HTTP 409. The successful save returns the new version. Changing the path through the editor can create a new file, but cannot overwrite an existing destination that has not been loaded. To edit another existing file, change the path in settings, save settings and reload the editor. A failed configuration save rolls back newly created files under the file lock.

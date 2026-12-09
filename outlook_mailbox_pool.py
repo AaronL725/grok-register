@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -119,13 +120,38 @@ def _validate_pool_data(data: str):
     return normalized + "\n", accounts
 
 
-def _canonical_path(path: Union[str, os.PathLike]) -> Path:
+def resolve_mailbox_path(path: Union[str, os.PathLike]) -> Path:
     raw = str(path or "").strip() or _DEFAULT_POOL_PATH
     return Path(raw).expanduser().resolve()
 
 
+class MailboxEditConflict(RuntimeError):
+    """The editor's source or destination changed since it was loaded."""
+
+
+def mailbox_file_version(path: Union[str, os.PathLike]) -> str:
+    target = resolve_mailbox_path(path)
+    try:
+        stat = target.stat()
+        identity = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    except FileNotFoundError:
+        identity = None
+    return hashlib.sha256(repr((str(target), identity)).encode("utf-8")).hexdigest()
+
+
+def load_outlook_mailbox_editor(path: Union[str, os.PathLike]) -> dict:
+    target = resolve_mailbox_path(path)
+    version = mailbox_file_version(target)
+    try:
+        result = load_outlook_mailbox_pool(target)
+    except (ValueError, RuntimeError) as exc:
+        result = {"path": str(target), "data": "", **inspect_outlook_mailbox_pool(""),
+                  "load_error": str(exc)}
+    return {**result, "version": version}
+
+
 def _read_pool_text(path: Union[str, os.PathLike], missing_ok: bool = False):
-    target = _canonical_path(path)
+    target = resolve_mailbox_path(path)
     try:
         with target.open("rb") as handle:
             raw = handle.read(_MAX_POOL_BYTES + 1)
@@ -187,16 +213,30 @@ def _write_private_file(path: Path, data: str) -> None:
             pass
 
 
-def save_outlook_mailbox_pool(path: Union[str, os.PathLike], data: str) -> dict:
+def save_outlook_mailbox_pool(
+    path: Union[str, os.PathLike], data: str, *, expected_version=None, commit_new_path=None,
+) -> dict:
     normalized, accounts = _validate_pool_data(data)
-    target = _canonical_path(path)
+    target = resolve_mailbox_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(str(target) + ".lock", timeout=30):
+        if expected_version is not None and mailbox_file_version(target) != expected_version:
+            raise MailboxEditConflict("邮箱池文件已变更，请重新加载后再保存")
+        if commit_new_path is not None and target.exists():
+            raise MailboxEditConflict("目标文件已存在；请先在设置中切换路径并加载该文件")
         _write_private_file(target, normalized)
-    return {
-        "path": str(target),
-        "count": len(accounts),
-        "accounts": [{"email": account.email, "mode": account.mode} for account in accounts],
-    }
+        if commit_new_path is not None:
+            try:
+                commit_new_path()
+            except Exception:
+                target.unlink()
+                raise
+        return {
+            "path": str(target),
+            "version": mailbox_file_version(target),
+            "count": len(accounts),
+            "accounts": [{"email": account.email, "mode": account.mode} for account in accounts],
+        }
 
 
 def _probe_accounts(accounts: list[OutlookAccount], max_workers: int = _HEALTH_MAX_WORKERS) -> dict:
@@ -410,7 +450,7 @@ class OutlookTaskRuntime:
 
 def rotate_outlook_refresh_token(path, email, previous, rotated):
     """Persist a replacement token without overwriting another refresh."""
-    target = _canonical_path(path)
+    target = resolve_mailbox_path(path)
     with FileLock(str(target) + ".lock", timeout=30):
         _target, data = _read_pool_text(target)
         lines = data.splitlines()

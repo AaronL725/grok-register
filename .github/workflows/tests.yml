@@ -161,6 +161,18 @@ jobs:
           docker compose --project-name "$project" exec --no-TTY app test -d /app/data/outputs
           docker compose --project-name "$project" exec --no-TTY app python frontend/tests/sponsor_smoke.py
 
+          # Exercise the documented offline backup procedure on disposable CI volumes.
+          backup="$(mktemp -d)"
+          docker compose --project-name "$project" stop app
+          docker compose --project-name "$project" run --rm --no-deps -T --entrypoint tar app -czf - -C /app/config . > "$backup/config.tar.gz"
+          docker compose --project-name "$project" run --rm --no-deps -T --entrypoint tar app -czf - -C /app/data . > "$backup/data.tar.gz"
+          tar -tzf "$backup/config.tar.gz" | grep -Fx './config.json'
+          mkdir "$backup/restored"
+          tar -xzf "$backup/data.tar.gz" -C "$backup/restored"
+          python3 -c 'import sqlite3, sys; db = sqlite3.connect(sys.argv[1]); assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]; assert db.execute("PRAGMA user_version").fetchone()[0] > 0; db.close()' "$backup/restored/grok-register.sqlite3"
+          rm -rf "$backup"
+          docker compose --project-name "$project" start app
+
           docker compose --project-name "$project" exec --no-TTY app sh -c \
             'printf config > /app/config/.ci-volume-marker && printf data > /app/data/.ci-volume-marker'
           docker compose --project-name "$project" down
