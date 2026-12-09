@@ -20,6 +20,14 @@ class SessionError(runtime.ProcessError):
 
 
 def _enabled(config):
+    if not config.get("adspower_enabled") or not (
+        config.get("adspower_managed_cli_sessions")
+        or config.get("adspower_managed_cli_registration")
+    ):
+        raise SessionError("managed_sessions_disabled")
+
+
+def _sessions_enabled(config):
     if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_sessions"):
         raise SessionError("managed_sessions_disabled")
 
@@ -155,7 +163,7 @@ def list_managed_sessions(config):
 
 
 def start_managed_profile(profile_id, config):
-    _enabled(config)
+    _sessions_enabled(config)
     if type(profile_id) is not str or not PROFILE_ID.fullmatch(profile_id):
         raise SessionError("invalid_profile_id")
     if profile_id not in selected_profile_ids(config):

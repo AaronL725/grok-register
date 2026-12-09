@@ -427,7 +427,14 @@ def _check_grok2api_connection(config):
     return "远端服务可达（HTTP %s；未验证管理凭据）" % status
 
 
-def _check_adspower_prerequisites():
+def _check_adspower_prerequisites(config=None):
+    if config and config.get("adspower_managed_cli_registration"):
+        from adspower_registration import validate_runtime
+        validate_runtime(config)
+        return _result(
+            "adspower", "AdsPower CLI", "OK", True,
+            "专用 CLI、运行时所有权和注册环境选择已通过本地校验",
+        )
     from adspower_diagnostics import inspect_local_prerequisites
 
     diagnostic = inspect_local_prerequisites()
@@ -468,7 +475,9 @@ def run_health_checks(config, connectivity=False, log_callback=None):
     ]
     if cfg.get("adspower_enabled"):
         checks.append(_run_static_check(
-            _check_adspower_prerequisites, "adspower", "AdsPower CLI", False, cfg
+            lambda: _check_adspower_prerequisites(cfg),
+            "adspower", "AdsPower CLI",
+            bool(cfg.get("adspower_managed_cli_registration")), cfg,
         ))
     probes = {
         "browser": _check_browser_connection,

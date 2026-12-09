@@ -103,6 +103,22 @@ class ManagedSessionsTests(unittest.TestCase):
         self.assertEqual(failure.exception.status, "managed_sessions_disabled")
         self.cli.assert_not_called()
 
+    def test_registration_mode_can_recover_owned_profile_without_manual_start(self):
+        sessions.start_managed_profile("p1", self.config)
+        registration_config = dict(
+            self.config,
+            adspower_managed_cli_sessions=False,
+            adspower_managed_cli_registration=True,
+        )
+        self.assertEqual(
+            sessions.list_managed_sessions(registration_config)["profiles"], ["p1"]
+        )
+        with self.assertRaises(sessions.SessionError) as failure:
+            sessions.start_managed_profile("p2", registration_config)
+        self.assertEqual(failure.exception.status, "managed_sessions_disabled")
+        sessions.stop_managed_profile("p1", registration_config)
+        self.assertEqual(self.active, set())
+
     def test_prevent_cli_stop_until_managed_profile_closes(self):
         sessions.start_managed_profile("p1", self.config)
         with patch.object(runtime, "status", return_value={"status": "running"}):

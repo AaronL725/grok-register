@@ -1,6 +1,6 @@
 # AdsPower CLI 可选独立集成（实验性）
 
-该功能提供本地诊断、显式确认后的 CLI 安装与启停、既有环境目录查询，以及人工选择环境的自有页面冒烟测试。与现有 Chromium 注册、重新认证和 CPA 流程完全隔离，不提供自动环境轮换。默认关闭，默认 Docker 镜像不增加任何依赖。
+该功能提供本地诊断、显式确认后的 CLI 安装与启停、既有环境目录查询、人工自有页面验收，以及可选的批量注册指纹环境租约调度。默认关闭，默认 Docker 镜像不增加任何依赖。
 
 在 WebUI 配置中心的 AdsPower CLI 区域保存配置后，可以手动刷新本地诊断。检查服务端 PATH 或专用安装目录中是否存在官方 CLI，以及环境变量 `ADS_API_KEY` 是否非空。不会返回密钥或可执行文件路径。密钥不要写入 JSON 或提交 GitHub。即使两项都存在，状态仍是“运行时连接未验证”。
 
@@ -8,6 +8,7 @@
 - `adspower_profile_limit`：默认 1，可人工选定的既有环境数量上限；不表示真实会员配额。
 - `adspower_account_quota`：默认 null，未核实的会员容量；若人工核实，管理上限不得超过该值。
 - `adspower_profile_ids`：默认空字符串，手动输入的既有环境 ID（逗号分隔）；只有保存后才允许自有页面测试。
+- `adspower_managed_cli_registration`：默认 false；显式允许批量注册租用并轮转已选环境。
 
 官方运行时由管理员在独立环境中维护，参见 [官方文档](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)。不要将运行时管理接口暴露到互联网。
 
@@ -17,11 +18,37 @@
 
 **尚未满足的安全条件**：同一次运行中，原始 HTTP Local API 对无 Key、错误 Key 和正确 Key 都接受只读请求，严格负向校验报告 `authentication_not_enforced`，因此整项 Workflow 显示失败。这是供应商独立运行时的**逐请求鉴权未生效**，不能把已验证的本地进程归属当作供应商 HTTP 身份验证。供应商尚未提供可确认的独立 CLI 安全校验开关；仅可信单租户、同用户、未公开端口的 Linux 环境可使用已验证的项目管理模式，不能把未经鉴权的 HTTP 接口暴露出去。
 
-**仍未包含**：将 AdsPower 分配给现有第三方注册 Worker、自动轮换环境、对其他网站的真实注册测试。普通 PR CI 不读取真实凭证，不会替代以上安全限制。
+**仍未包含的验收**：使用真实 AdsPower 环境完成一次第三方注册的实机端到端测试。普通 PR CI 不读取真实凭证，不会替代以上安全限制。
+
+## 批量注册与指纹环境调度
+
+批量注册集成必须显式保存以下配置，并先在环境变量中提供 `ADS_API_KEY`、启动项目托管的官方 CLI：
+
+```json
+{
+  "adspower_enabled": true,
+  "adspower_managed_cli_registration": true,
+  "adspower_profile_ids": "已有环境ID1,已有环境ID2",
+  "adspower_profile_limit": 2,
+  "adspower_active_limit": 2,
+  "proxy_mode": "direct"
+}
+```
+
+运行语义：
+
+- 每个账号尝试从已选环境池租用一个环境；池内按轮转顺序选择，同一个环境不会同时被两个 worker 使用。
+- `adspower_active_limit` 限制同时运行的注册环境数。worker 多于可用环境时会等待，不会接管或关闭外部已打开的环境。
+- 账号尝试结束后通过受验证的官方 CLI 关闭该项目租用的环境，并在开始和结束时清理 `accounts.x.ai`、`auth.x.ai`、`grok.com` 的站点状态；**绝不删除既有环境，也不修改指纹参数**。
+- 清理结果无法确认时任务 fail-closed 并保留持久所有权记录，不用“已关闭”结果覆盖未知状态。
+- 仅启用注册模式时，WebUI 可以列出并关闭本项目启动的遗留环境，但不能手动启动新的环境。
+- 已选环境少于账号数时会按池顺序复用环境，但不会重新生成指纹；本集成只做调度，不做指纹伪造或身份轮换。
+- 批量启动前会验证 Linux `/proc` 所有权、专用 CLI、运行时凭据和已选环境。macOS/Windows 桌面运行时不能满足该所有权模型。
+- `proxy_mode` 必须为 `direct`。浏览器网络由 AdsPower 环境自身管理，项目不读取或复制供应商代理凭据；邮箱、SSO 风控、CPA 等应用侧 HTTP 也必须保持直连。若环境自身配置了代理，应用侧仍直连，这是需要单独评估的网络边界。
 
 ## CI 验收范围
 
-独立的 AdsPower diagnostics contract 工作流包含本地诊断契约测试，以及隔离的 Linux AMD64 / Node.js 22 npm 软件包安装检查。后者仅解析官方 npm latest 标签，安装此次解析的确切版本（禁用生命周期脚本），验证包版本和入口文件；独立的安装器端到端 Job 也会在无密钥环境执行一次 `status`，但不启动真实服务，不读取真实凭证，也不将软件包复制至项目镜像。常规 Tests 工作流覆盖 API、配置校验、React 契约与 Docker 默认关闭路径。上述检查通过证明对应软件包可安装、CLI 的离线 `status` 可执行且本地诊断契约有效，不等于浏览器内核、运行时初始化、独立容器兼容性或真实连接通过。在本机运行的 WebUI 中启用并保存配置后，可查询 npm 官方最新稳定版，明确点击确认才会安装。此操作需要服务端预先安装 Node.js/npm，且仅支持 Linux AMD64 本机直接访问；默认 Docker 容器缺少 Node.js，因此不会自动安装。安装到当前服务用户的 ~/.local/share/grok-register/adspower-cli，按版本隔离，成功后原子切换 active 链接；不会提权、启动浏览器、调用第三方注册接口或自动调度环境。远程代理 WebUI 禁止此安装入口。既有环境的只读目录、自有页面操作与项目持久会话已通过 #48128897492 真实账号验收；供应商原始 HTTP 逐请求鉴权仍失败。
+独立的 AdsPower diagnostics contract 工作流包含本地诊断契约测试，以及隔离的 Linux AMD64 / Node.js 22 npm 软件包安装检查。后者仅解析官方 npm latest 标签，安装此次解析的确切版本（禁用生命周期脚本），验证包版本和入口文件；独立的安装器端到端 Job 也会在无密钥环境执行一次 `status`，但不启动真实服务，不读取真实凭证，也不将软件包复制至项目镜像。常规 Tests 工作流覆盖 API、配置校验、React 契约与 Docker 默认关闭路径。上述检查通过证明对应软件包可安装、CLI 的离线 `status` 可执行且本地诊断契约有效，不等于浏览器内核、运行时初始化、独立容器兼容性或真实连接通过。在本机运行的 WebUI 中启用并保存配置后，可查询 npm 官方最新稳定版，明确点击确认才会安装。此操作需要服务端预先安装 Node.js/npm，且仅支持 Linux AMD64 本机直接访问；默认 Docker 容器缺少 Node.js，因此不会自动安装。安装到当前服务用户的 ~/.local/share/grok-register/adspower-cli，按版本隔离，成功后原子切换 active 链接；安装器本身不会提权、启动浏览器或调度环境。注册调度只在上述显式开关保存并开始注册任务后运行。远程代理 WebUI 禁止此安装入口。既有环境的只读目录、自有页面操作与项目持久会话已通过 #48128897492 真实账号验收；供应商原始 HTTP 逐请求鉴权仍失败。
 
 ## 独立运行时和人工环境管理（实验）
 
@@ -208,7 +235,7 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 
 两者均提供只读的 `session.browser`、`session.page`、`session.backend` 属性，便于在自有页面测试中验证通用 DrissionPage 页面接口与清理行为。当前自有页面 CDP 冒烟测试已经使用 AdsPower 会话契约。新增测试覆盖正常退出、调用者异常以及创建标签失败。
 
-**范围说明**：这只是通用浏览器生命周期适配层，不改变 `registration_browser.py` 的第三方注册路径，也不对接批量账号注册、挑战绕过或多身份轮换；不能将此 PR 的 CI 成功解读为原注册 Worker 接入完成。供应商 HTTP API 未强制鉴权的问题保持独立追踪。
+**范围说明**：此通用生命周期适配层用于自有页面测试；第三方注册使用独立的 `adspower_registration.py` 租约池和 `registration_managed_browser` 所有权路径。两者共享 CLI 关闭与持久 claim 校验，但权限开关、调用入口和验收场景分开。供应商 HTTP API 未强制鉴权的问题保持独立追踪。
 
 
 ## 自有注册沙箱端到端验收（2026-12-09 新增）
@@ -221,4 +248,4 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 - 无凭证 CI 运行 `python -m pytest -q tests/test_owned_signup_sandbox.py tests/test_owned_browser_session.py tests/test_adspower_web.py`，验证本地真实 HTTP 请求、错误输入、无令牌访问拒绝、两个后端的一致页面逻辑、异常时清理和 UI 权限。CI 不会自动启动真实 AdsPower 环境。
 - 已有 AdsPower 环境必须保留；测试结束时通过现有受验证的官方 CLI 生命周期关闭，本代码绝不使用原生临时配置目录删除方式处理该环境。
 
-这是一项独立的自有沙箱工程能力，**不将环境调度接入现有第三方批量注册 Worker，不做指纹或身份轮换，不修改供应商 HTTP 逐请求鉴权行为**。先前验证通过的自有 `data:` 页面/CDP 实机检查也不等价于这项新沙箱已通过真实浏览器验收。生产环境必须继续保持 Loopback/CDP 端口不可公开访问。
+这是一项独立的自有沙箱工程能力；第三方注册调度由前述 `adspower_managed_cli_registration` 路径提供。两者都**不生成或修改指纹，也不修改供应商 HTTP 逐请求鉴权行为**。先前验证通过的自有 `data:` 页面/CDP 实机检查也不等价于第三方注册实机验收。生产环境必须继续保持 Loopback/CDP 端口不可公开访问。

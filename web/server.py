@@ -394,7 +394,8 @@ async def adspower_install_kernel(request: Request):
     cfg = _load_config_if_idle()
     if (not cfg.get("adspower_enabled")
             or not (cfg.get("adspower_managed_cli_owned_page")
-                    or cfg.get("adspower_managed_cli_sessions"))):
+                    or cfg.get("adspower_managed_cli_sessions")
+                    or cfg.get("adspower_managed_cli_registration"))):
         raise HTTPException(status_code=409, detail="浏览器管理或自有页面测试未启用")
     payload = await request.json()
     if (not isinstance(payload, dict)
@@ -987,6 +988,11 @@ def start(request: Request):
             validated = engine.validate_run_requirements(dict(engine.config))
         except engine.ConfigError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            from adspower_registration import RegistrationProfileError, validate_runtime
+            validate_runtime(validated)
+        except RegistrationProfileError as exc:
+            raise HTTPException(status_code=400, detail=exc.status) from exc
         engine.config.clear()
         engine.config.update(validated)
 

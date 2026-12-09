@@ -1,6 +1,6 @@
 # Optional standalone AdsPower CLI integration (experimental)
 
-This opt-in feature provides diagnostics, a user-confirmed CLI installer and runtime controls, an existing-profile catalog, and a manually selected owned-page smoke test. It is isolated from registration, reauthentication and CPA workflows, and never auto-rotates profiles. It is disabled by default and adds no dependencies to the default Docker image.
+This opt-in feature provides diagnostics, a user-confirmed CLI installer and runtime controls, an existing-profile catalog, manual owned-page acceptance, and optional batch-registration profile leasing. It is disabled by default and adds no dependencies to the default Docker image.
 
 Save settings in the AdsPower CLI section of the WebUI and manually refresh the diagnostics. The server checks whether the official executable is on PATH or in the dedicated installation directory and whether the `ADS_API_KEY` environment variable is nonempty. Neither the secret nor the executable path is returned. Never store the secret in JSON or commit it to GitHub. Presence of both prerequisites does not establish a runtime connection.
 
@@ -8,6 +8,7 @@ Save settings in the AdsPower CLI section of the WebUI and manually refresh the 
 - `adspower_profile_limit`: defaults to 1; maximum number of manually selected existing profiles, not an account entitlement.
 - `adspower_account_quota`: defaults to null (unverified). If manually confirmed, the management limit must not exceed it.
 - `adspower_profile_ids`: empty by default; comma-separated existing IDs. Owned-page tests require a saved selection.
+- `adspower_managed_cli_registration`: false by default; explicitly allows batch registration to lease and rotate the selected profiles.
 
 The administrator maintains the official runtime independently; see the [official documentation](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD). Do not expose the runtime management interface to the internet.
 
@@ -17,11 +18,37 @@ The administrator maintains the official runtime independently; see the [officia
 
 **Unresolved vendor security prerequisite:** The same run's raw HTTP Local API accepted read-only requests with absent, invalid and configured Bearer credentials, so the strict negative controls correctly reported `authentication_not_enforced` and the overall workflow is red. Same-user process ownership attestation does **not** supply upstream per-request HTTP authorization. No verified standalone CLI option to enable enforcement is documented; use only a trusted, single-tenant Linux host and do not publish the Local API or CDP listener.
 
-**Not included or verified:** assigning browser profiles to existing third-party registration workers, automatic fingerprint/profile rotation, and live third-party signup. Ordinary PR CI never accesses paid-account credentials.
+**Not live-verified:** a complete third-party registration through a real AdsPower profile. Ordinary PR CI never accesses paid-account credentials.
+
+## Batch registration and fingerprint-profile scheduling
+
+The batch integration is off until these settings are saved and `ADS_API_KEY` is available to the project-managed official CLI process:
+
+```json
+{
+  "adspower_enabled": true,
+  "adspower_managed_cli_registration": true,
+  "adspower_profile_ids": "EXISTING_ID_1,EXISTING_ID_2",
+  "adspower_profile_limit": 2,
+  "adspower_active_limit": 2,
+  "proxy_mode": "direct"
+}
+```
+
+Runtime behavior:
+
+- Each account attempt leases one selected profile. Selection is round-robin and the same profile is never used by two workers at once.
+- `adspower_active_limit` bounds concurrent registration profiles. Extra workers wait for a lease instead of taking over or closing an externally opened profile.
+- The verified official CLI closes only profiles claimed by the project. Site state for `accounts.x.ai`, `auth.x.ai` and `grok.com` is cleared before and after use. Saved profiles and fingerprint settings are never deleted or modified.
+- Failed or unverified cleanup aborts the batch and retains the durable ownership claim; unknown state is never reported as a clean close.
+- With only registration mode enabled, the WebUI may list and close profiles launched by this project, but it cannot manually start a new profile.
+- When there are fewer profiles than accounts, profiles are reused in pool order. No fingerprint is regenerated; this integration schedules existing environments only.
+- Batch startup verifies Linux `/proc` ownership, the isolated CLI, runtime credentials and a nonempty profile selection. macOS and Windows desktop runtimes do not satisfy this ownership model.
+- `proxy_mode` must be `direct`. The browser network belongs to the AdsPower environment; the project does not read or copy vendor proxy credentials. Mailbox, SSO-risk and CPA HTTP calls also remain direct. If the profile itself uses a proxy, the application-side direct egress is a separate network boundary that must be evaluated explicitly.
 
 ## CI acceptance scope
 
-The separate AdsPower diagnostics contract workflow includes offline diagnostics and an isolated Linux AMD64 / Node.js 22 npm package installation check. The latter resolves the official npm latest tag, installs that exact version with lifecycle scripts disabled, and verifies package metadata and the CLI entry file. The isolated installer E2E job also runs the real `status` command without credentials, but does not start a live service, read real credentials, or copy the package into the project image. The regular Tests workflow covers API, configuration, React contracts, and the disabled-by-default Docker path. Passing these checks verifies package installation, the CLI's offline `status` command and local diagnostic contracts, not browser kernels, runtime initialization, isolated container compatibility or actual connectivity. After enabling and saving the option in a locally accessed WebUI, the latest stable npm version is displayed; installation proceeds only after explicit confirmation. Node.js/npm must already exist on the server and the installer currently supports Linux AMD64 only. The default Docker runtime does not include Node.js, so it cannot install there. Each installed version is stored under ~/.local/share/grok-register/adspower-cli and the active symlink is changed atomically after verification. No privileges are elevated, the browser is not launched, and the installer is not exposed through remote/proxied WebUI. Read-only catalog, owned-page CDP and durable managed sessions have passed the real authorized run #48128897492; upstream raw HTTP request authentication remains unenforced.
+The separate AdsPower diagnostics contract workflow includes offline diagnostics and an isolated Linux AMD64 / Node.js 22 npm package installation check. The latter resolves the official npm latest tag, installs that exact version with lifecycle scripts disabled, and verifies package metadata and the CLI entry file. The isolated installer E2E job also runs the real `status` command without credentials, but does not start a live service, read real credentials, or copy the package into the project image. The regular Tests workflow covers API, configuration, React contracts, and the disabled-by-default Docker path. Passing these checks verifies package installation, the CLI's offline `status` command and local diagnostic contracts, not browser kernels, runtime initialization, isolated container compatibility or actual connectivity. After enabling and saving the option in a locally accessed WebUI, the latest stable npm version is displayed; installation proceeds only after explicit confirmation. Node.js/npm must already exist on the server and the installer currently supports Linux AMD64 only. The default Docker runtime does not include Node.js, so it cannot install there. Each installed version is stored under ~/.local/share/grok-register/adspower-cli and the active symlink is changed atomically after verification. The installer itself does not elevate privileges, launch the browser or schedule a profile; registration scheduling runs only after the explicit switch above is saved and a batch starts. It is not exposed through remote/proxied WebUI. Read-only catalog, owned-page CDP and durable managed sessions have passed the real authorized run #48128897492; upstream raw HTTP request authentication remains unenforced.
 
 ## Standalone runtime and selected profiles (experimental)
 
@@ -207,7 +234,7 @@ This does not change vendor raw HTTP Local API security. Official documentation 
 
 Both expose the same read-only `session.browser`, `session.page`, and `session.backend` attributes for self-owned page testing. The actual owned-page CDP smoke now uses the shared AdsPower session contract; unit tests cover normal exit, caller exceptions and tab-creation failure.
 
-**Scope:** this is a browser lifecycle adapter, not an integration into `registration_browser.py` or any third-party bulk-account signup, challenge bypass, or identity rotation. Passing CI must not be labeled as existing registration Worker acceptance. The vendor's raw HTTP API authentication issue remains separately tracked.
+**Scope:** this owned-page adapter remains separate from third-party registration. Registration uses `adspower_registration.py` and the `registration_managed_browser` ownership path, with separate permissions and acceptance scenarios. Both share CLI close and durable claim checks. The vendor's raw HTTP API authentication issue remains separately tracked.
 
 
 ## Owned signup sandbox end-to-end acceptance (added 2026-12-09)
@@ -220,4 +247,4 @@ Both expose the same read-only `session.browser`, `session.page`, and `session.b
 - Credential-free CI: `python -m pytest -q tests/test_owned_signup_sandbox.py tests/test_owned_browser_session.py tests/test_adspower_web.py`. Coverage includes actual loopback HTTP requests, rejected inputs and missing tokens, shared browser-page behavior, cleanup on failure and local-only endpoint authorization. CI does not launch a real AdsPower browser automatically.
 - Existing AdsPower profile data must be retained; official managed CLI control handles profile shutdown and validation. Never dispose of an existing managed profile as a native temporary Chromium directory.
 
-This isolated sandbox is **not** connected to third-party bulk-signup workers, profile/fingerprint rotation or raw vendor HTTP authentication. The previously passing self-owned `data:` CDP smoke does not establish that this new browser E2E flow has passed a live profile test. Keep all Local API and CDP ports private.
+This isolated sandbox is separate from third-party registration, which uses the `adspower_managed_cli_registration` integration above. Neither path generates or changes fingerprints, and neither changes raw vendor HTTP authentication. The previously passing self-owned `data:` CDP smoke does not establish live third-party registration acceptance. Keep all Local API and CDP ports private.

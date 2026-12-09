@@ -787,6 +787,9 @@ def run_registration_common(count, log_callback, cancel_callback, accounts_outpu
     registration_run_id = None
 
     try:
+        if config.get("adspower_managed_cli_registration"):
+            from adspower_registration import validate_runtime
+            validate_runtime(config)
         database = Database(config.get("database_path") or "./data/grok-register.sqlite3")
         diagnostics_dir = os.path.join(
             os.path.dirname(os.path.abspath(database.path)), "diagnostics", "registration"
@@ -794,6 +797,7 @@ def run_registration_common(count, log_callback, cancel_callback, accounts_outpu
         snapshot_keys = (
             "proxy_mode", "multi_thread_enabled", "multi_thread_workers", "enable_nsfw",
             "email_provider", "proxy_pool_endpoint_mode",
+            "adspower_managed_cli_registration", "adspower_active_limit",
         )
         config_snapshot = {key: config.get(key) for key in snapshot_keys}
         registration_run_id = database.create_registration_run(max(1, int(count)), config_snapshot)
@@ -889,8 +893,12 @@ def run_registration_common(count, log_callback, cancel_callback, accounts_outpu
             )
         else:
             operations = RegistrationOperations(
-                start_browser=lambda: start_browser(log_callback=log_callback),
-                restart_browser=lambda: restart_browser(log_callback=log_callback),
+                start_browser=lambda: start_browser(
+                    log_callback=log_callback, cancel_callback=cancel_callback
+                ),
+                restart_browser=lambda: restart_browser(
+                    log_callback=log_callback, cancel_callback=cancel_callback
+                ),
                 browser_missing=lambda: _registration_browser.browser is None,
                 open_signup_page=lambda: open_signup_page(log_callback=log_callback, cancel_callback=cancel_callback),
                 fill_email_and_submit=lambda: fill_email_and_submit(

@@ -68,14 +68,16 @@ test('AdsPower npm preview is explicit and CLI state loads without the registry'
   assert.ok(panel.includes("cli_auth_or_login_rejected"))
 })
 
-test('AdsPower runtime and explicit owned-page smoke stay separate from registration', async () => {
+test('AdsPower runtime, registration opt-in, and owned-page controls stay explicit', async () => {
   const app = await read('../src/app/App.tsx')
+  const fields = await read('../src/app/configFields.ts')
   for (const path of ['/api/adspower/runtime-status', '/api/adspower/profiles', '/api/adspower/smoke']) {
     assert.ok(app.includes(path))
   }
   assert.ok(app.includes('profile_id: profileId, confirm: true'))
   assert.ok(app.includes('/api/adspower/cli-lifecycle'))
   assert.ok(app.includes('/api/adspower/cli-status'))
+  assert.ok(fields.includes("toggle('adspower_managed_cli_registration'"))
 })
 
 test('settings cannot be edited while a configuration save is in flight', async () => {

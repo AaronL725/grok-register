@@ -1,7 +1,7 @@
-"""Private, explicit AdsPower CLI lifecycle, Chrome kernel and browser controls.
+"""Private AdsPower CLI lifecycle, Chrome kernel and browser controls.
 
 Vendor CLI owns browser launches; this module checks local process ownership
-and loopback CDP endpoints. No registration workflows are integrated.
+and loopback CDP endpoints before exposing a browser to an authorized caller.
 """
 from contextlib import contextmanager
 import hashlib
@@ -352,59 +352,88 @@ def _cli_browser_ws(output):
 
 
 @contextmanager
-def temporary_managed_browser(profile_id, config):
-    """Lease a selected real Chromium instance for an explicitly authorized task.
-
-    The cross-process session lock and durable claim cover the entire operation.
-    A crash or a vendor timeout cannot silently discard ownership information.
-    The WebUI still exposes only the self-authored-page smoke, not arbitrary
-    navigation; this Python adapter is for trusted local callers.
-    """
-    from adspower_runtime import scheduler, selected_profile_ids
+def _scoped_managed_browser(profile_id, config, permission):
+    """Open one claimed profile, then release the state lock while it is in use."""
+    from adspower_runtime import PROFILE_ID, selected_profile_ids
     from adspower_sessions import (
         _active, _closed, _read, _reconcile, _session_guard, _write,
     )
 
-    if not config.get("adspower_enabled") or not config.get("adspower_managed_cli_owned_page"):
+    if not config.get("adspower_enabled") or not config.get(permission):
         raise ProcessError("browser_test_disabled")
-    with scheduler.reserve(profile_id, selected_profile_ids(config)):
-        with _session_guard() as (path, pid):
-            state = _reconcile(path, _read(path, pid))
-            if profile_id in state["profiles"]:
-                raise ProcessError("profile_already_managed")
-            if len(state["profiles"]) >= config.get("adspower_active_limit", 1):
-                raise ProcessError("managed_profile_capacity_reached")
-            if _active(profile_id) != "Inactive":
-                raise ProcessError("profile_already_open")
+    if type(profile_id) is not str or not PROFILE_ID.fullmatch(profile_id):
+        raise ProcessError("invalid_profile_id")
+    if profile_id not in selected_profile_ids(config):
+        raise ProcessError("profile_not_selected")
 
-            # Record ownership BEFORE starting a command that could time out
-            # after successfully opening a real browser.
-            state["profiles"].append(profile_id)
-            _write(path, state)
-            launched = False
+    browser = None
+    with _session_guard() as (path, pid):
+        state = _reconcile(path, _read(path, pid))
+        if profile_id in state["profiles"]:
+            raise ProcessError("profile_already_managed")
+        if len(state["profiles"]) >= config.get("adspower_active_limit", 1):
+            raise ProcessError("managed_profile_capacity_reached")
+        if _active(profile_id) != "Inactive":
+            raise ProcessError("profile_already_open")
+
+        # Record ownership BEFORE starting a command that could time out after
+        # successfully opening a real browser.
+        state["profiles"].append(profile_id)
+        _write(path, state)
+        try:
+            output = _cli("open-browser", args=(json.dumps({
+                "profile_id": profile_id, "headless": "1", "ip_tab": "0",
+                "proxy_detection": "0", "last_opened_tabs": "0",
+                "password_filling": "0", "password_saving": "0",
+            }, separators=(",", ":")),), timeout=120)
+            address = _cli_browser_ws(output)
             try:
-                launched = True
-                output = _cli("open-browser", args=(json.dumps({
-                    "profile_id": profile_id, "headless": "1", "ip_tab": "0",
-                    "proxy_detection": "0", "last_opened_tabs": "0",
-                    "password_filling": "0", "password_saving": "0",
-                }, separators=(",", ":")),), timeout=120)
-                address = _cli_browser_ws(output)
-                try:
-                    from DrissionPage import Chromium
-                    browser = Chromium(address)
-                except Exception as exc:
-                    raise ProcessError("browser_page_unverified") from exc
-                yield browser
-            finally:
-                if launched:
-                    try:
-                        _closed(profile_id)
-                    except ProcessError as exc:
-                        # Never erase a claim while a browser might still run.
-                        raise ProcessError("browser_cleanup_failed") from exc
+                from DrissionPage import Chromium
+                browser = Chromium(address)
+            except Exception as exc:
+                raise ProcessError("browser_page_unverified") from exc
+        except Exception:
+            try:
+                _closed(profile_id)
+            except Exception as exc:
+                # Never erase a claim while a browser might still run.
+                raise ProcessError("browser_cleanup_failed") from exc
+            state["profiles"].remove(profile_id)
+            _write(path, state)
+            raise
+
+    try:
+        yield browser
+    finally:
+        try:
+            with _session_guard() as (path, pid):
+                state = _read(path, pid)
+                if profile_id not in state["profiles"]:
+                    raise ProcessError("managed_session_state_unverified")
+                _closed(profile_id)
                 state["profiles"].remove(profile_id)
                 _write(path, state)
+        except Exception as exc:
+            raise ProcessError("browser_cleanup_failed") from exc
+
+
+@contextmanager
+def temporary_managed_browser(profile_id, config):
+    """Lease a selected profile for the manual owned-page acceptance test."""
+    from adspower_runtime import scheduler, selected_profile_ids
+
+    with scheduler.reserve(profile_id, selected_profile_ids(config)):
+        with _scoped_managed_browser(profile_id, config, "adspower_managed_cli_owned_page") as browser:
+            yield browser
+
+
+@contextmanager
+def registration_managed_browser(profile_id, config):
+    """Lease a selected profile for the registration caller's account attempt."""
+    with _scoped_managed_browser(
+        profile_id, config, "adspower_managed_cli_registration"
+    ) as browser:
+        yield browser
 
 
 def smoke_owned_page_via_managed_cli(profile_id, config):
