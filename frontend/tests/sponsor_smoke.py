@@ -3,6 +3,7 @@
 import time
 
 from DrissionPage import Chromium, ChromiumOptions
+from webui_smoke import check_webui
 
 
 options = ChromiumOptions()
@@ -50,5 +51,6 @@ try:
         assert abs(result["height"] - result["width"] * 240 / 2048) < 1, result
         assert result["left"] >= 0 and result["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)
+    check_webui(tab)
 finally:
     browser.quit()
