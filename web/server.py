@@ -8,6 +8,7 @@ import hashlib
 import os
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -52,6 +53,7 @@ _job_state = {
 
 _log_lock = threading.Lock()
 _log_seq = 0
+_log_instance = uuid.uuid4().hex
 _logs = collections.deque(maxlen=LOG_LIMIT)
 
 _database_lock = threading.Lock()
@@ -92,6 +94,13 @@ def _get_account_database(request: Request):
     if request.query_params.get("database_id") != _database_id(database):
         raise HTTPException(status_code=409, detail="账号数据库已变更或未指定，请刷新账号列表")
     return database
+
+
+def _get_history_database(request: Request):
+    # Preserve existing read-only API clients; the WebUI always supplies its list context.
+    if "database_id" in request.query_params:
+        return _get_account_database(request)
+    return _get_database()
 
 
 def _normalize_date_filter(value: str, end_of_day: bool = False) -> str:
@@ -732,11 +741,13 @@ def status():
 
 
 @app.get("/api/logs")
-def logs(after: int = Query(default=0, ge=0)):
+def logs(after: int = Query(default=0, ge=0), instance: str = ""):
     with _log_lock:
-        entries = [dict(item) for item in _logs if int(item["seq"]) > int(after)]
+        if instance and instance != _log_instance:
+            after = 0
+        entries = [dict(item) for item in _logs if int(item["seq"]) > after]
         latest = int(_log_seq)
-    return {"ok": True, "latest": latest, "entries": entries}
+    return {"ok": True, "instance": _log_instance, "latest": latest, "entries": entries}
 
 
 @app.get("/api/accounts")
@@ -852,8 +863,9 @@ async def export_accounts(request: Request):
 @app.get("/api/stats")
 def account_stats(request: Request):
     _require_local_origin(request)
+    database = _get_history_database(request)
     return JSONResponse(
-        content={"ok": True, **_get_database().account_stats()},
+        content={"ok": True, **database.account_stats(), "database_id": _database_id(database)},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -865,9 +877,10 @@ def registration_history(
     offset: int = Query(default=0, ge=0),
 ):
     _require_local_origin(request)
+    database = _get_database()
     return JSONResponse(
         content={
-            "ok": True, **_get_database().list_registration_runs(limit, offset),
+            "ok": True, **database.list_registration_runs(limit, offset), "database_id": _database_id(database),
             "limit": limit, "offset": offset,
         },
         headers={"Cache-Control": "no-store"},
@@ -882,7 +895,7 @@ def registration_attempt_history(
     offset: int = Query(default=0, ge=0),
 ):
     _require_local_origin(request)
-    result = _get_database().list_registration_attempts(run_id, limit, offset)
+    result = _get_history_database(request).list_registration_attempts(run_id, limit, offset)
     if result is None:
         raise HTTPException(status_code=404, detail="注册批次不存在")
     return JSONResponse(
@@ -894,7 +907,7 @@ def registration_attempt_history(
 @app.get("/api/jobs/history/{run_id}/attempts/{attempt_id}/screenshot")
 def registration_attempt_screenshot(run_id: int, attempt_id: int, request: Request):
     _require_local_origin(request)
-    database = _get_database()
+    database = _get_history_database(request)
     attempt = database.get_registration_attempt(run_id, attempt_id)
     if attempt is None or not attempt["screenshot_path"]:
         raise HTTPException(status_code=404, detail="失败截图不存在")
@@ -973,8 +986,9 @@ def reauthentication_history(
     offset: int = Query(default=0, ge=0),
 ):
     _require_local_origin(request)
+    database = _get_database()
     return JSONResponse(
-        content={"ok": True, **_get_database().list_jobs("reauthentication", limit, offset)},
+        content={"ok": True, **database.list_jobs("reauthentication", limit, offset), "database_id": _database_id(database)},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -982,7 +996,7 @@ def reauthentication_history(
 @app.get("/api/reauth/jobs/{job_id}")
 def reauthentication_job(job_id: int, request: Request):
     _require_local_origin(request)
-    job = _get_database().get_job(job_id)
+    job = _get_history_database(request).get_job(job_id)
     if job is None or job["job_type"] != "reauthentication":
         raise HTTPException(status_code=404, detail="重新登录任务不存在")
     return JSONResponse(content={"ok": True, "job": job}, headers={"Cache-Control": "no-store"})
