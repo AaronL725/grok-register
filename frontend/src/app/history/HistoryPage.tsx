@@ -241,9 +241,11 @@ export function HistoryPage({ language, onNotice }: {
 
   const refreshHistory = async () => {
     const previousDatabase = databaseId.current
+    const attemptVersion = attemptRequestVersion.current
+    const jobVersion = jobRequestVersion.current
     if (tab === 'registration') {
       const result = await refreshRegistration()
-      if (!result || previousDatabase !== result.database_id || !selectedRun) return
+      if (!result || previousDatabase !== result.database_id || attemptVersion !== attemptRequestVersion.current || !selectedRun) return
       const updated = result.items.find(run => run.id === selectedRun.id)
       if (updated) {
         setSelectedRun(updated)
@@ -254,7 +256,7 @@ export function HistoryPage({ language, onNotice }: {
       }
     } else {
       const result = await refreshReauth()
-      if (!result || previousDatabase !== result.database_id || !selectedJob) return
+      if (!result || previousDatabase !== result.database_id || jobVersion !== jobRequestVersion.current || !selectedJob) return
       const updated = result.items.find(job => job.id === selectedJob.id)
       if (updated) await openJob(updated)
       else {
@@ -265,6 +267,7 @@ export function HistoryPage({ language, onNotice }: {
   }
 
   const changeTab = (next: 'registration' | 'reauth') => {
+    ++historyRequestVersion.current
     setTab(next)
     setOffset(0)
     setSelectedRun(null)
@@ -286,8 +289,8 @@ export function HistoryPage({ language, onNotice }: {
         </button>
       </div>
       <div className="history-tabs">
-        <button className={tab === 'registration' ? 'active' : ''} type="button" onClick={() => changeTab('registration')}>{t(language, 'registration')}</button>
-        <button className={tab === 'reauth' ? 'active' : ''} type="button" onClick={() => changeTab('reauth')}>{t(language, 'reauth')}</button>
+        <button className={tab === 'registration' ? 'active' : ''} type="button" onClick={() => { if (tab !== 'registration') changeTab('registration') }}>{t(language, 'registration')}</button>
+        <button className={tab === 'reauth' ? 'active' : ''} type="button" onClick={() => { if (tab !== 'reauth') changeTab('reauth') }}>{t(language, 'reauth')}</button>
       </div>
       {loading ? <p className="empty-state">{t(language, 'loading')}</p> : tab === 'registration' ? (
         runs.length ? <div className="table-wrap">
