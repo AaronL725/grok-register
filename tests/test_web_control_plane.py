@@ -657,6 +657,36 @@ class WebControlPlaneTests(unittest.TestCase):
                 self.assertEqual(self.client.get("/api/stats").status_code, 200)
                 self.assertEqual(self.client.get("/api/jobs/history").status_code, 200)
 
+    def test_same_path_database_replacement_invalidates_old_scope(self):
+        from storage.database import Database
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "accounts.sqlite3"
+            replacement = root / "replacement.sqlite3"
+            old = Database(target)
+            old.insert_account({"email": "old@example.test", "sso": "old"})
+            new = Database(replacement)
+            new.insert_account({"email": "new@example.test", "sso": "new"})
+            with patch.object(self.server, "ROOT", root), patch.dict(
+                "os.environ", {"GROK_REGISTER_OUTPUT_DIR": str(root)}
+            ), patch.object(
+                self.server, "_load_config_if_idle", return_value={"database_path": str(target)}
+            ), patch.object(self.server, "_database_cache", {}):
+                first = self.client.get("/api/accounts").json()
+                scope = first["database_id"]
+                self.assertEqual(first["items"][0]["email"], "old@example.test")
+                # All SQLite connections are closed before the offline file replacement.
+                replacement.replace(target)
+                second = self.client.get("/api/accounts").json()
+                self.assertNotEqual(scope, second["database_id"])
+                self.assertEqual(second["items"][0]["email"], "new@example.test")
+                self.assertEqual(self.client.delete(
+                    "/api/accounts/1", params={"database_id": scope}
+                ).status_code, 409)
+                self.assertEqual(self.client.get("/api/accounts").json()["total"], 1)
+                self.assertEqual(self.client.get("/api/accounts").json()["database_id"], second["database_id"])
+
     def test_database_api_imports_existing_legacy_files_before_listing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
