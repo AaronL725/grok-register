@@ -18,6 +18,16 @@ class SandboxState:
     def __init__(self):
         self._lock = Lock()
         self._requests = {}
+        self._post_counts = {"/signup": 0, "/verify": 0}
+
+    def record_post(self, path):
+        with self._lock:
+            if path in self._post_counts:
+                self._post_counts[path] += 1
+
+    def post_counts(self):
+        with self._lock:
+            return self._post_counts["/signup"], self._post_counts["/verify"]
 
     def create(self, email):
         if not _TEST_EMAIL.fullmatch(email):
@@ -121,6 +131,7 @@ def signup_sandbox():
             return self.reply(404, "<h1>Not found</h1>")
 
         def do_POST(self):
+            state.record_post(self.path)
             size = self.headers.get("Content-Length", "")
             if not size.isdigit() or int(size) > 2048:
                 return self.reply(413, "<h1>Invalid request</h1>")

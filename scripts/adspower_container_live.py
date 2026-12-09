@@ -90,6 +90,9 @@ def run_once():
                       "completion_check", "browser_close", "sandbox_close"}
             print("Owned sandbox failure stage: " +
                   (exc.stage if exc.stage in stages else "unknown"))
+            counts = getattr(exc, "post_counts", None)
+            if counts is not None:
+                print(f"Owned sandbox HTTP POST counts: signup={counts[0]}, verify={counts[1]}")
             raise
         if signup != {"ok": True, "backend": "adspower",
                       "target": "loopback_signup_sandbox", "simulated": True}:
@@ -141,6 +144,11 @@ def _report_exception_chain(error):
             filename = Path(frame.f_code.co_filename).name
             if filename in source_files:
                 locations.append(f"{filename}:{line}")
+            elif frame.f_globals.get("__name__") in {
+                "DrissionPage._units.clicker", "DrissionPage._pages.chromium_base",
+                "DrissionPage._functions.tools", "DrissionPage._base.driver",
+            }:
+                locations.append(f"DrissionPage/{filename}:{line}")
         print("Acceptance exception: " + kind +
               (" at " + " -> ".join(locations) if locations else ""))
         error = error.__cause__ or error.__context__

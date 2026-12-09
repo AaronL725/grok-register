@@ -55,6 +55,7 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
 
     # Both browser modes receive the same, runtime-generated loopback-only URL.
     stage = "sandbox_start"
+    sandbox = None
     try:
         with signup_sandbox() as sandbox:
             stage = "browser_open"
@@ -93,6 +94,10 @@ def run_owned_signup(backend, *, profile_id="", config=None, options=None):
     except SandboxFlowError as exc:
         exc.stage = exc.stage or stage
         raise
+    except TimeoutError as exc:
+        failure = SandboxFlowError("sandbox_timeout", stage)
+        failure.post_counts = sandbox.state.post_counts() if sandbox is not None else None
+        raise failure from exc
     except BaseError as exc:
         raise SandboxFlowError("sandbox_browser_failed", stage) from exc
 

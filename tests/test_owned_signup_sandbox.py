@@ -56,6 +56,7 @@ class LoopbackSignupTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("signup-complete", html)
             self.assertTrue(sandbox.state.completed(identifier))
+            self.assertEqual(sandbox.state.post_counts(), (1, 6))
             self.assertEqual(request(endpoint, {
                 "token": token, "id": identifier, "code": code,
             })[0], 422)
@@ -242,6 +243,42 @@ class DualBrowserContractTests(unittest.TestCase):
         self.assertEqual(error.exception.stage, "signup_navigation")
         page.ele.assert_not_called()
         self.assertEqual(events, ["closed"])
+
+    def test_sandbox_click_timeout_preserves_local_http_evidence(self):
+        class TimedOutPage(HttpBackedFakePage):
+            def ele(self, selector, timeout=10):
+                element = super().ele(selector, timeout)
+                if selector == "css:#submit-registration":
+                    original = element.click
+
+                    def click():
+                        if self.send_post:
+                            original()
+                        raise TimeoutError("test-only timeout")
+
+                    element.click = click
+                return element
+
+        for sent in (False, True):
+            with self.subTest(post_sent=sent):
+                page = TimedOutPage()
+                page.send_post = sent
+                events = []
+
+                @contextmanager
+                def session(_options):
+                    try:
+                        yield type("Session", (), {"page": page})()
+                    finally:
+                        events.append("closed")
+
+                with patch("owned_signup_e2e.local_browser_session", session):
+                    with self.assertRaisesRegex(SandboxFlowError, "sandbox_timeout") as error:
+                        run_owned_signup("chromium", options="test")
+                self.assertEqual(error.exception.stage, "signup_submit")
+                self.assertEqual(error.exception.post_counts, (int(sent), 0))
+                self.assertIsInstance(error.exception.__cause__, TimeoutError)
+                self.assertEqual(events, ["closed"])
 
     def test_native_options_use_explicit_deployment_browser_path(self):
         with tempfile.TemporaryDirectory() as tmp:
