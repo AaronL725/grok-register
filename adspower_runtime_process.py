@@ -408,17 +408,15 @@ def temporary_managed_browser(profile_id, config):
 
 
 def smoke_owned_page_via_managed_cli(profile_id, config):
-    """Run a self-authored data-page smoke through the reusable browser adapter."""
-    with temporary_managed_browser(profile_id, config) as browser:
+    """Validate the shared browser/page contract on a self-authored data URL."""
+    from owned_browser_session import managed_browser_session
+
+    with managed_browser_session(profile_id, config) as session:
         try:
-            tab = browser.new_tab()
-            try:
-                tab.get("data:text/html,<title>AdsPower%20Smoke</title>"
-                        "<h1>Authorized%20Test</h1>")
-                if "Authorized Test" not in tab.html:
-                    raise ProcessError("browser_page_unverified")
-            finally:
-                tab.close()
+            session.page.get("data:text/html,<title>AdsPower%20Smoke</title>"
+                             "<h1>Authorized%20Test</h1>")
+            if "Authorized Test" not in session.page.html:
+                raise ProcessError("browser_page_unverified")
         except ProcessError:
             raise
         except Exception as exc:
