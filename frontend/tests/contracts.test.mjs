@@ -94,7 +94,7 @@ test('owned-page diagnostic buttons honor saved selection and stale refreshes ar
 
 test('settings cannot be edited while a configuration save is in flight', async () => {
   const app = await read('../src/app/App.tsx')
-  assert.ok(app.includes('disabled={isBusy || saving || configLoading || !configLoaded}'))
+  assert.ok(app.includes('disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy}'))
 })
 
 test('settings remain locked until config loads and can retry a failed load', async () => {
@@ -108,7 +108,7 @@ test('settings remain locked until config loads and can retry a failed load', as
 
 test('mailbox drafts survive navigation until the user explicitly reloads', async () => {
   const app = await read('../src/app/App.tsx')
-  assert.ok(app.includes("if (page !== 'mailbox' || mailbox || mailboxDirty) return"))
+  assert.ok(app.includes("if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
   assert.ok(app.includes("onReload={() => void mailboxAction('reload')}"))
 })
 
@@ -262,4 +262,29 @@ test('reauthentication history remains renderable after an account is deleted', 
   assert.ok(api.includes('account_id: number | null'))
   assert.ok(accounts.includes('key={item.account_id ?? item.email}'))
   assert.ok(history.includes('key={item.account_id ?? item.email}'))
+})
+
+test('log stream resets on instance change and disconnected state is visible', async () => {
+  const app = await read('../src/app/App.tsx')
+  assert.ok(app.includes('data.instance !== logInstance.current'))
+  assert.ok(app.includes('setStatusConnected(false)'))
+  assert.ok(app.includes('setLogsConnected(false)'))
+})
+
+test('history reads carry the displayed database context and refresh details', async () => {
+  const history = await read('../src/app/history/HistoryPage.tsx')
+  assert.ok(history.includes('acceptDatabase(result.database_id)'))
+  assert.ok(history.includes("'/screenshot?database_id='"))
+  assert.ok(history.includes('await loadAttempts(updated.id, attemptOffset)'))
+  assert.ok(history.includes('await openJob(updated)'))
+})
+
+test('account view supports local date boundaries, database summary and native modal', async () => {
+  const accounts = await read('../src/app/accounts/AccountsPage.tsx')
+  assert.ok(accounts.includes("'/api/stats?database_id='"))
+  assert.ok(accounts.includes('filters.registration_run_id'))
+  assert.ok(accounts.includes('local.toISOString()'))
+  assert.ok(accounts.includes('element.showModal()'))
+  assert.ok(accounts.includes('onCancel='))
+  assert.ok(accounts.includes('disabled={loading || !items.length}'))
 })

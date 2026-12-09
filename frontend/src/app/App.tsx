@@ -13,7 +13,7 @@ type Page = 'overview' | 'settings' | 'proxy' | 'mailbox' | 'console' | 'account
 type Notice = { text: string; error?: boolean }
 type ConfigResponse = { ok: boolean; config: Config }
 type StatusResponse = TaskStatus & { ok: boolean }
-type LogsResponse = { ok: boolean; latest: number; entries: LogEntry[] }
+type LogsResponse = { ok: boolean; instance: string; latest: number; entries: LogEntry[] }
 type MailboxResponse = MailboxPool & { ok: boolean }
 type ProxyResponse = ProxySnapshot & { ok: boolean }
 type ProxyActionResponse = ProxySnapshot & { ok: boolean; result?: ProxyPreflightResult }
@@ -824,6 +824,9 @@ export function App() {
   const [proxyPreflight, setProxyPreflight] = useState<ProxyPreflightResult | null>(null)
   const [mailbox, setMailbox] = useState<MailboxPool | null>(null)
   const [mailboxDirty, setMailboxDirty] = useState(false)
+  const [savedMailboxPath, setSavedMailboxPath] = useState('')
+  const [mailboxError, setMailboxError] = useState('')
+  const mailboxRequestVersion = useRef(0)
   const [mailboxTest, setMailboxTest] = useState<MailboxTest | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const notify = useCallback((value: Notice) => setNotice(value), [])
@@ -831,6 +834,10 @@ export function App() {
   const [healthBusy, setHealthBusy] = useState(false)
   const [proxyBusy, setProxyBusy] = useState(false)
   const [mailboxBusy, setMailboxBusy] = useState(false)
+  const [statusConnected, setStatusConnected] = useState<boolean | null>(null)
+  const [logsConnected, setLogsConnected] = useState<boolean | null>(null)
+  const pollingStatus = useRef(false)
+  const logInstance = useRef('')
   const lastSeq = useRef(0)
   const serverLatest = useRef(0)
   const configRequestVersion = useRef(0)
@@ -839,8 +846,11 @@ export function App() {
   const logRequestVersion = useRef(0)
 
   const refreshStatus = useCallback(async () => {
+    if (pollingStatus.current) return
+    pollingStatus.current = true
     try {
       const data = await api<StatusResponse>('/api/status')
+      setStatusConnected(true)
       setStatus({
         running: data.running, target: data.target, success: data.success, fail: data.fail,
         pending: data.pending, uncertain: data.uncertain, warnings: data.warnings,
@@ -848,7 +858,9 @@ export function App() {
         started_at: data.started_at, finished_at: data.finished_at, accounts_file: data.accounts_file,
       })
     } catch {
-      // Status polling is best-effort while the local server is starting.
+      setStatusConnected(false)
+    } finally {
+      pollingStatus.current = false
     }
   }, [])
 
@@ -857,15 +869,21 @@ export function App() {
     pollingLogs.current = true
     const requestVersion = logRequestVersion.current
     try {
-      const data = await api<LogsResponse>('/api/logs?after=' + lastSeq.current)
+      const data = await api<LogsResponse>('/api/logs?after=' + lastSeq.current + '&instance=' + encodeURIComponent(logInstance.current))
       if (requestVersion !== logRequestVersion.current) return
+      setLogsConnected(true)
+      if (data.instance !== logInstance.current || data.latest < lastSeq.current) {
+        logInstance.current = data.instance
+        lastSeq.current = 0
+        setLogs([])
+      }
       serverLatest.current = data.latest
       if (data.entries.length) {
         setLogs(previous => [...previous, ...data.entries].slice(-2000))
         lastSeq.current = Math.max(lastSeq.current, data.entries[data.entries.length - 1].seq)
       }
     } catch {
-      // Keep the console usable while the log endpoint is temporarily unavailable.
+      if (requestVersion === logRequestVersion.current) setLogsConnected(false)
     } finally {
       pollingLogs.current = false
     }
@@ -878,6 +896,7 @@ export function App() {
       const data = await api<ConfigResponse>('/api/config')
       if (requestVersion !== configRequestVersion.current) return
       setConfig(data.config)
+      setSavedMailboxPath(String(data.config.outlook_accounts_file ?? ''))
       setDirty(new Set())
       setConfigLoaded(true)
     } finally {
@@ -891,10 +910,19 @@ export function App() {
   }, [])
 
   const refreshMailbox = useCallback(async () => {
-    const data = await api<MailboxResponse>('/api/mailboxes/outlook')
-    setMailbox(data)
-    setMailboxDirty(false)
-    setMailboxTest(null)
+    const version = ++mailboxRequestVersion.current
+    setMailboxError('')
+    try {
+      const data = await api<MailboxResponse>('/api/mailboxes/outlook')
+      if (version !== mailboxRequestVersion.current) return
+      setMailbox(data)
+      setMailboxDirty(false)
+      setMailboxTest(null)
+    } catch (error) {
+      if (version !== mailboxRequestVersion.current) return
+      setMailboxError(errorMessage(error))
+      throw error
+    }
   }, [])
 
   useEffect(() => {
@@ -918,11 +946,21 @@ export function App() {
   }, [page, refreshProxy])
 
   useEffect(() => {
-    if (page !== 'mailbox' || mailbox || mailboxDirty) return
-    void refreshMailbox().catch(error => setNotice({ text: errorMessage(error), error: true }))
-  }, [page, mailbox, mailboxDirty, refreshMailbox])
+    ++mailboxRequestVersion.current
+    setMailbox(null)
+    setMailboxDirty(false)
+    setMailboxError('')
+    setMailboxTest(null)
+  }, [savedMailboxPath])
 
-  const isBusy = status.running || Boolean(status.maintenance)
+  useEffect(() => {
+    if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return
+    setMailboxBusy(true)
+    void refreshMailbox().catch(error => setNotice({ text: errorMessage(error), error: true }))
+      .finally(() => setMailboxBusy(false))
+  }, [page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
+
+  const isBusy = status.running || Boolean(status.maintenance) || statusConnected !== true
 
   const changeConfig = (key: string, value: ConfigValue) => {
     setHealth(null)
@@ -950,12 +988,14 @@ export function App() {
       setNotice({ text: t(language, 'noChanges') })
       return true
     }
+    if (dirty.has('outlook_accounts_file') && mailboxDirty && !window.confirm(language === 'zh' ? '更改文件路径会放弃未保存的邮箱池草稿，继续？' : 'Changing the file path discards the unsaved mailbox draft. Continue?')) return false
     setSaving(true)
     try {
       const updates: Config = {}
       for (const key of dirty) updates[key] = config[key]
       const result = await put<ConfigResponse>('/api/config', updates)
       setConfig(result.config)
+      setSavedMailboxPath(String(result.config.outlook_accounts_file ?? ''))
       setDirty(new Set())
       setNotice({ text: t(language, 'saved') })
       return true
@@ -1038,6 +1078,7 @@ export function App() {
 
   const mailboxAction = async (action: 'reload' | 'save' | 'test') => {
     if (action !== 'reload' && !mailbox) return
+    if (action === 'reload' && mailboxDirty && !window.confirm(language === 'zh' ? '放弃未保存的邮箱池草稿？' : 'Discard the unsaved mailbox draft?')) return
     if (action === 'test') setMailboxTest(null)
     setMailboxBusy(true)
     try {
@@ -1053,6 +1094,8 @@ export function App() {
           accounts: result.accounts,
         } : previous)
         setConfig(previous => ({ ...previous, outlook_accounts_file: result.path }))
+        setSavedMailboxPath(result.path)
+        setDirty(previous => { const next = new Set(previous); next.delete('outlook_accounts_file'); return next })
         setHealth(null)
         setMailboxDirty(false)
         setMailboxTest(null)
@@ -1078,6 +1121,8 @@ export function App() {
     try {
       const data = await api<LogsResponse>('/api/logs?after=0')
       if (requestVersion !== logRequestVersion.current) return
+      logInstance.current = data.instance
+      setLogsConnected(true)
       serverLatest.current = data.latest
       lastSeq.current = data.latest
     } catch (error) {
@@ -1132,27 +1177,29 @@ export function App() {
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(false)} disabled={isBusy || healthBusy || saving}>{healthBusy ? t(language, 'checking') : t(language, 'staticCheck')}</button>
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(true)} disabled={isBusy || healthBusy || saving}>{t(language, 'onlineCheck')}</button>
           {status.running
-            ? <button className="button button-danger" type="button" onClick={stopTask}>{t(language, 'stop')}</button>
-            : <button className="button button-primary" type="button" onClick={startTask} disabled={Boolean(status.maintenance) || saving || healthBusy}>{t(language, 'start')}</button>}
+            ? <button className="button button-danger" type="button" onClick={stopTask} disabled={statusConnected !== true}>{t(language, 'stop')}</button>
+            : <button className="button button-primary" type="button" onClick={startTask} disabled={isBusy || saving || healthBusy}>{t(language, 'start')}</button>}
         </div>
       </div>
 
+      {(statusConnected === false || logsConnected === false) && <div className="notice-bar is-error" role="status">{language === 'zh' ? '服务连接异常，显示的任务或日志可能不是最新状态。正在自动重连。' : 'Connection interrupted. Task or log data may be stale; reconnecting automatically.'}</div>}
       {notice && <div className={'notice-bar' + (notice.error ? ' is-error' : '')} role="status">
         <span>{notice.error ? '!' : '•'}</span>{notice.text}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
       </div>}
 
       <div className="page-content">
         {page === 'overview' && <OverviewPage status={status} logs={logs} health={health} language={language} onNavigate={setPage} />}
-        {page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded} saving={saving}
+        {page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}
           onDiscard={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }}
           onReload={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }} />}
         {page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
-        {page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving} dirty={mailboxDirty}
+        {page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox({ path: savedMailboxPath, data: '', count: 0, invalid: 0, duplicates: [] }); setMailboxDirty(true); setMailboxError('') }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button></section>}
+        {page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}
           onDataChange={value => { setMailbox(previous => previous ? { ...previous, data: value } : previous); setMailboxTest(null); setMailboxDirty(true) }}
-          onPathChange={value => { setMailbox(previous => previous ? { ...previous, path: value } : previous); setMailboxDirty(true) }} />}
+          onPathChange={value => { setMailbox(previous => previous ? { ...previous, path: value } : previous); setMailboxTest(null); setMailboxDirty(true) }} />}
         {page === 'console' && <ConsolePage logs={logs} language={language} onClear={() => void clearLogs()} onCopy={entries => void copyLogs(entries)} />}
         {page === 'accounts' && <AccountsPage language={language} busy={isBusy || saving} onNotice={notify} />}
         {page === 'history' && <HistoryPage language={language} onNotice={notify} />}

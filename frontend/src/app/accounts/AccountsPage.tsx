@@ -6,6 +6,7 @@ import {
 import { type Language } from '../configFields'
 
 type Notice = { text: string; error?: boolean }
+type AccountStats = { total: number; by_registration_status: Record<string, number>; by_authorization_status: Record<string, number>; database_id: string }
 type Filters = {
   registration_status: string
   authorization_status: string
@@ -13,6 +14,7 @@ type Filters = {
   cpa_status: string
   grok2api_local_status: string
   grok2api_remote_status: string
+  registration_run_id: string
   date_from: string
   date_to: string
 }
@@ -25,6 +27,7 @@ const emptyFilters: Filters = {
   cpa_status: '',
   grok2api_local_status: '',
   grok2api_remote_status: '',
+  registration_run_id: '',
   date_from: '',
   date_to: '',
 }
@@ -116,22 +119,31 @@ function StatePill({ value, language }: { value: string; language: Language }) {
   return <span className={'state-pill ' + tone}>{stateLabel(value, language)}</span>
 }
 
-function Screenshot({ runId, attemptId, language }: { runId: number; attemptId: number; language: Language }) {
+function Screenshot({ runId, attemptId, language, databaseId }: { runId: number; attemptId: number; language: Language; databaseId: string }) {
   const [failed, setFailed] = useState(false)
-  const src = '/api/jobs/history/' + runId + '/attempts/' + attemptId + '/screenshot'
+  const src = '/api/jobs/history/' + runId + '/attempts/' + attemptId + '/screenshot?database_id=' + encodeURIComponent(databaseId)
   if (failed) return <span className="muted">{label(language, 'noScreenshot')}</span>
   return <a className="screenshot-link" href={src} target="_blank" rel="noreferrer">
     <img src={src} alt={label(language, 'screenshot')} onError={() => setFailed(true)} />
   </a>
 }
 
-function AccountDetailPanel({ account, language, onClose }: {
-  account: AccountDetail; language: Language; onClose: () => void
+function AccountDetailPanel({ account, language, onClose, databaseId }: {
+  account: AccountDetail; language: Language; onClose: () => void; databaseId: string
 }) {
-  return <div className="modal-backdrop" role="presentation" onMouseDown={event => {
-    if (event.target === event.currentTarget) onClose()
-  }}>
-    <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="account-detail-title">
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current!
+    const previous = document.activeElement as HTMLElement | null
+    element.showModal()
+    return () => { element.close(); previous?.focus() }
+  }, [])
+  return <dialog ref={dialog} className="detail-modal" aria-labelledby="account-detail-title"
+    onCancel={event => { event.preventDefault(); onClose() }}
+    onClick={event => { if (event.target === event.currentTarget) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+    } }}>
       <header className="detail-modal-header">
         <div><span className="eyebrow">ACCOUNT / #{account.id}</span><h2 id="account-detail-title">{account.email}</h2></div>
         <button className="button button-quiet" type="button" onClick={onClose}>{label(language, 'close')} ×</button>
@@ -178,14 +190,13 @@ function AccountDetailPanel({ account, language, onClose }: {
             {attempt.error_message && <p className="attempt-error">{attempt.error_message}</p>}
             {attempt.screenshot_path && <div className="attempt-screenshot">
               <small>{label(language, 'screenshot')}</small>
-              <Screenshot runId={attempt.registration_run_id} attemptId={attempt.id} language={language} />
+              <Screenshot runId={attempt.registration_run_id} attemptId={attempt.id} language={language} databaseId={databaseId} />
             </div>}
             {attempt.traceback && <details><summary>{label(language, 'traceback')}</summary><pre>{attempt.traceback}</pre></details>}
           </article>)}
         </div> : <p className="empty-state">{label(language, 'noAttempts')}</p>}
       </section>
-    </section>
-  </div>
+  </dialog>
 }
 
 export function AccountsPage({ language, busy, onNotice }: {
@@ -194,6 +205,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [items, setItems] = useState<AccountListItem[]>([])
   const [databaseId, setDatabaseId] = useState('')
   const [total, setTotal] = useState(0)
+  const [stats, setStats] = useState<AccountStats | null>(null)
   const [offset, setOffset] = useState(0)
   const [searchDraft, setSearchDraft] = useState('')
   const [search, setSearch] = useState('')
@@ -218,7 +230,11 @@ export function AccountsPage({ language, busy, onNotice }: {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
       if (search) params.set('search', search)
       for (const [key, value] of Object.entries(filters)) {
-        if (value) params.set(key, value)
+        if (!value) continue
+        if (key === 'date_from' || key === 'date_to') {
+          const local = new Date(value + 'T' + (key === 'date_from' ? '00:00:00.000' : '23:59:59.999'))
+          params.set(key, local.toISOString())
+        } else params.set(key, value)
       }
       const result = await api<{ items: AccountListItem[]; total: number; database_id: string }>(
         '/api/accounts?' + params.toString(),
@@ -228,12 +244,16 @@ export function AccountsPage({ language, busy, onNotice }: {
         currentDatabaseId.current = result.database_id
         setDatabaseId(result.database_id)
         setSelected(new Set())
+        setStats(null)
         ++detailRequestVersion.current
         setDetail(null)
         setDetailLoading(false)
       }
       setItems(result.items)
       setTotal(result.total)
+      void api<AccountStats>('/api/stats?database_id=' + encodeURIComponent(result.database_id)).then(summary => {
+        if (requestVersion === accountRequestVersion.current) setStats(summary)
+      }).catch(() => { if (requestVersion === accountRequestVersion.current) setStats(null) })
       if (offset > 0 && offset >= result.total) setOffset(Math.max(0, offset - PAGE_SIZE))
     } catch (error) {
       if (requestVersion === accountRequestVersion.current) {
@@ -318,7 +338,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   const deleteSelected = async () => {
-    if (!selectedIds.length || busy || actionBusy) return
+    if (loading || !selectedIds.length || busy || actionBusy) return
     if (!window.confirm(label(language, 'deleteConfirm'))) return
     setActionBusy(true)
     try {
@@ -336,7 +356,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   const exportSelected = async () => {
-    if (!selectedIds.length || actionBusy) return
+    if (loading || !selectedIds.length || actionBusy) return
     setActionBusy(true)
     try {
       const text = await postText(accountPath('/api/accounts/export'), { ids: selectedIds })
@@ -357,7 +377,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   const startReauth = async () => {
-    if (!selectedIds.length || selectedIds.length > 200 || busy || reauthBusy || reauth.running) return
+    if (loading || !selectedIds.length || selectedIds.length > 200 || busy || reauthBusy || reauth.running) return
     setReauthBusy(true)
     try {
       await post<{ job_id: number }>(accountPath('/api/reauth/start'), { ids: selectedIds })
@@ -392,6 +412,14 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   return <div className="page-stack">
+    {stats && <section className="surface">
+      <div className="surface-heading"><h2>{language === 'zh' ? '数据库统计（全部记录）' : 'Database summary (all records)'}</h2></div>
+      <div className="metric-grid account-summary">
+        <Metric label={label(language, 'total')} value={stats.total} />
+        <Metric label={label(language, 'registered')} value={stats.by_registration_status.registered || 0} />
+        <Metric label={label(language, 'authorized')} value={stats.by_authorization_status.authorized || 0} />
+      </div>
+    </section>}
     <section className="surface">
       <div className="surface-heading">
         <div><h2>{label(language, 'title')}</h2><p>{label(language, 'description')}</p></div>
@@ -418,6 +446,8 @@ export function AccountsPage({ language, busy, onNotice }: {
               {options.map(option => <option value={option} key={option}>{stateLabel(option, language)}</option>)}
             </select>
           </label>)}
+          <label className="config-field"><span className="field-label">{label(language, 'run')}</span>
+            <input type="number" min="1" step="1" value={filters.registration_run_id} onChange={event => updateFilter('registration_run_id', event.target.value)} /></label>
           <label className="config-field"><span className="field-label">{label(language, 'from')}</span>
             <input type="date" value={filters.date_from} onChange={event => updateFilter('date_from', event.target.value)} /></label>
           <label className="config-field"><span className="field-label">{label(language, 'to')}</span>
@@ -425,12 +455,12 @@ export function AccountsPage({ language, busy, onNotice }: {
         </div>
       </form>
       <div className="account-toolbar">
-        <label className="account-select-all"><input type="checkbox" checked={allCurrentSelected} onChange={toggleCurrentPage} />{label(language, 'selectPage')}</label>
+        <label className="account-select-all"><input type="checkbox" checked={allCurrentSelected} disabled={loading || !items.length} onChange={toggleCurrentPage} />{label(language, 'selectPage')}</label>
         <span className="muted">{selected.size} {label(language, 'selected')}</span>
         <div className="toolbar-actions">
-          <button className="button button-quiet" type="button" disabled={!selected.size || actionBusy} onClick={() => void exportSelected()}>{label(language, 'export')}</button>
-          <button className="button button-danger" type="button" disabled={!selected.size || busy || actionBusy} onClick={() => void deleteSelected()}>{label(language, 'remove')}</button>
-          <button className="button button-primary" type="button" disabled={!selected.size || selected.size > 200 || busy || reauth.running || reauthBusy} onClick={() => void startReauth()}>{reauthBusy && !reauth.running ? label(language, 'loading') : label(language, 'reauth')}</button>
+          <button className="button button-quiet" type="button" disabled={loading || !selected.size || actionBusy} onClick={() => void exportSelected()}>{label(language, 'export')}</button>
+          <button className="button button-danger" type="button" disabled={loading || !selected.size || busy || actionBusy} onClick={() => void deleteSelected()}>{label(language, 'remove')}</button>
+          <button className="button button-primary" type="button" disabled={loading || !selected.size || selected.size > 200 || busy || reauth.running || reauthBusy} onClick={() => void startReauth()}>{reauthBusy && !reauth.running ? label(language, 'loading') : label(language, 'reauth')}</button>
         </div>
       </div>
       {loading ? <p className="empty-state">{label(language, 'loading')}</p> : items.length ? <div className="table-wrap">
@@ -484,6 +514,6 @@ export function AccountsPage({ language, busy, onNotice }: {
         <span className="muted">{label(language, 'noPassword')}</span>
       </div>
     </section>
-    {detail && <AccountDetailPanel account={detail} language={language} onClose={() => setDetail(null)} />}
+    {detail && <AccountDetailPanel account={detail} language={language} databaseId={databaseId} onClose={() => setDetail(null)} />}
   </div>
 }
