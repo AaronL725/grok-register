@@ -260,6 +260,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   const [kernelMessage, setKernelMessage] = useState('')
   const [smokeBusy, setSmokeBusy] = useState(false)
   const [smokeMessage, setSmokeMessage] = useState('')
+  const [sandboxBusy, setSandboxBusy] = useState(false)
+  const [sandboxMessage, setSandboxMessage] = useState('')
   const zh = language === 'zh'
   const readableError = (error: unknown): string => {
     const code = errorMessage(error)
@@ -431,7 +433,7 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     }
   }
   const testOwnedPage = async (profileId: string) => {
-    if (smokeBusy) return
+    if (smokeBusy || sandboxBusy) return
     setSmokeBusy(true)
     setSmokeMessage('')
     try {
@@ -441,6 +443,19 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
       setSmokeMessage(readableError(error))
     } finally {
       setSmokeBusy(false)
+    }
+  }
+  const testOwnedSandbox = async (profileId: string) => {
+    if (sandboxBusy || smokeBusy) return
+    setSandboxBusy(true)
+    setSandboxMessage('')
+    try {
+      await post('/api/adspower/sandbox-signup', { profile_id: profileId, confirm: true })
+      setSandboxMessage(zh ? '自有注册沙箱端到端测试通过（未创建真实账号）' : 'Owned signup sandbox E2E passed (no real accounts created)')
+    } catch (error) {
+      setSandboxMessage(readableError(error))
+    } finally {
+      setSandboxBusy(false)
     }
   }
   const presence = (value: boolean | null) => value === null
@@ -520,12 +535,19 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
     {enabled && profiles.map(profile => <div key={profile.profile_id} className="toolbar-actions">
       <span>{profile.name || profile.profile_id} ({profile.profile_id})</span>
       <button type="button" className="button button-quiet"
-        disabled={disabled || smokeBusy}
+        disabled={disabled || smokeBusy || sandboxBusy}
         onClick={() => void testOwnedPage(profile.profile_id)}>
         {zh ? '测试自有页面（已保存选择才可用）' : 'Test owned page (saved selection only)'}
       </button>
+      {ownedSmokeEnabled && <button type="button" className="button button-quiet"
+        disabled={disabled || smokeBusy || sandboxBusy}
+        onClick={() => void testOwnedSandbox(profile.profile_id)}>
+        {sandboxBusy ? (zh ? '验证沙箱中…' : 'Testing sandbox…')
+          : (zh ? '验证自有注册沙箱（模拟账号）' : 'Test owned signup sandbox (simulated)')}
+      </button>}
     </div>)}
     {enabled && smokeMessage && <p className="muted">{smokeMessage}</p>}
+    {enabled && sandboxMessage && <p className="muted">{sandboxMessage}</p>}
     {enabled && installationError && <p className="validation-error">{installationError}</p>}
     <div className="toolbar-actions">
       <button className="button button-quiet" type="button" disabled={!enabled || disabled || checkingLatest || installing}
