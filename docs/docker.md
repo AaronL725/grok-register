@@ -74,12 +74,16 @@ docker compose exec -u root app chown grok:grok /app/config/config.json
 docker compose restart app
 ```
 
-备份配置与数据：
+备份配置与数据：先结束正在执行的任务并停止所有使用这些数据卷的服务。SQLite 使用 WAL 模式，运行中直接归档数据目录不能保证一致性。以下命令在服务停止期间通过一次性容器只读归档持久化卷：
 
 ```bash
-docker compose exec -T app tar -czf - -C /app/config . > grok-register-config.tar.gz
-docker compose exec -T app tar -czf - -C /app/data . > grok-register-data.tar.gz
+docker compose stop app
+docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /app/config . > grok-register-config.tar.gz
+docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /app/data . > grok-register-data.tar.gz
+docker compose start app
 ```
+
+请确认两个归档命令均成功后再使用备份。恢复备份时也必须停止所有数据库使用者，恢复完整的数据卷（不要混用不同备份的 SQLite 主文件和 WAL 文件），然后重新启动服务。自定义卷外路径需单独备份。
 
 ## 运行说明
 
