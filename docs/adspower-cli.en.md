@@ -248,3 +248,7 @@ Both expose the same read-only `session.browser`, `session.page`, and `session.b
 - Existing AdsPower profile data must be retained; official managed CLI control handles profile shutdown and validation. Never dispose of an existing managed profile as a native temporary Chromium directory.
 
 This isolated sandbox is separate from third-party registration, which uses the `adspower_managed_cli_registration` integration above. Neither path generates or changes fingerprints, and neither changes raw vendor HTTP authentication. The previously passing self-owned `data:` CDP smoke does not establish live third-party registration acceptance. Keep all Local API and CDP ports private.
+
+## Automatic owned sandbox live acceptance
+
+`AdsPower owned sandbox acceptance (automatic)` runs when changes to the owned browser sandbox, its CLI runtime, Docker image or dependency files reach `main`. It reuses `ADS_API_KEY` and the single dedicated test `ADS_ACCEPTANCE_PROFILE_ID` from the existing `adspower-acceptance` Environment. Chrome kernel 157 is the default; the Environment variable `ADS_ACCEPTANCE_KERNEL_VERSION` can override it. Existing Environment approval rules still apply. Automatic and manual acceptance share a concurrency group. The automatic job tests only the owned loopback sandbox and the selected profile's lifecycle; it does not run third-party registration tasks. The original manual workflow and separate vendor HTTP authentication check remain unchanged. Missing credentials, incompatible kernels or failed tests do not count as passes.

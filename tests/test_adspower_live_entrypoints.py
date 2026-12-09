@@ -48,6 +48,23 @@ class LiveEntrypointTests(unittest.TestCase):
         self.assertNotIn("continue-on-error: true", workflow)
         self.assertIn('>> "$GITHUB_STEP_SUMMARY"', workflow)
 
+    def test_automatic_owned_sandbox_runs_only_on_trusted_main_push(self):
+        workflow = (ROOT / ".github" / "workflows" /
+                    "adspower-owned-sandbox-auto.yml").read_text(encoding="utf-8")
+        self.assertIn("  push:", workflow)
+        self.assertIn("    branches: [main]", workflow)
+        self.assertNotIn("pull_request", workflow)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("environment: adspower-acceptance", workflow)
+        self.assertIn("group: adspower-live-readonly", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertIn("secrets.ADS_ACCEPTANCE_PROFILE_ID", workflow)
+        self.assertIn("vars.ADS_ACCEPTANCE_KERNEL_VERSION || '157'", workflow)
+        self.assertIn("python -m scripts.adspower_container_live", workflow)
+        self.assertNotIn("continue-on-error: true", workflow)
+        self.assertNotIn("registration_parallel.py", workflow)
+        self.assertIn("Not run (separate manual test)", workflow)
+
     def test_managed_docker_compose_does_not_publish_unauthenticated_vendor_api(self):
         compose = (ROOT / "compose.adspower-managed.yaml").read_text(encoding="utf-8")
         self.assertIn("network_mode: host", compose)

@@ -249,3 +249,7 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 - 已有 AdsPower 环境必须保留；测试结束时通过现有受验证的官方 CLI 生命周期关闭，本代码绝不使用原生临时配置目录删除方式处理该环境。
 
 这是一项独立的自有沙箱工程能力；第三方注册调度由前述 `adspower_managed_cli_registration` 路径提供。两者都**不生成或修改指纹，也不修改供应商 HTTP 逐请求鉴权行为**。先前验证通过的自有 `data:` 页面/CDP 实机检查也不等价于第三方注册实机验收。生产环境必须继续保持 Loopback/CDP 端口不可公开访问。
+
+## 自动自有沙箱实机验收
+
+`AdsPower owned sandbox acceptance (automatic)` 在自有浏览器沙箱、相关 CLI 运行时、Docker 镜像或依赖文件的变更合入 `main` 后自动触发。它复用现有 `adspower-acceptance` Environment 中的 `ADS_API_KEY` 与单个专用测试环境 `ADS_ACCEPTANCE_PROFILE_ID`；默认 Chrome 内核版本为 157，可通过 Environment 变量 `ADS_ACCEPTANCE_KERNEL_VERSION` 覆盖。已有 Environment 审批规则仍然生效。自动与手动实机验收共享并发组，测试只针对自有回环沙箱与单个指定环境的生命周期，不运行第三方注册任务。原手动工作流及独立供应商 HTTP 鉴权检查保持不变。没有凭证、内核不匹配或测试失败均不会标记通过。
