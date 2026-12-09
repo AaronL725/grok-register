@@ -69,7 +69,7 @@ def _get_database():
     path = str(Path(config.get("database_path") or "./data/grok-register.sqlite3").expanduser().resolve())
     with _database_lock:
         database = _database_cache.get(path)
-        if database is None:
+        if database is None or database.file_identity != database.current_file_identity():
             database = Database(path)
             _database_cache[path] = database
         imported = []
@@ -86,7 +86,7 @@ def _get_database():
 
 def _database_id(database) -> str:
     path = os.path.normcase(str(Path(database.path).resolve()))
-    return hashlib.sha256(path.encode("utf-8")).hexdigest()
+    return hashlib.sha256((path + ":" + database.instance_id).encode("utf-8")).hexdigest()
 
 
 def _get_account_database(request: Request):
