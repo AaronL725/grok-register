@@ -122,8 +122,8 @@ class ContainerLiveAcceptanceTests(unittest.TestCase):
             self.assertEqual(live.main(), 1)
         self.assertEqual(output.call_args.args[0],
                          "Container live acceptance: FAILED (container_acceptance_failed)")
-        self.assertIn("Acceptance exception: RuntimeError",
-                      [call.args[0] for call in output.call_args_list])
+        self.assertRegex(output.call_args_list[0].args[0],
+                         r"^Acceptance exception: RuntimeError at adspower_container_live\.py:[0-9]+$")
         self.assertNotIn("private-key:real-profile-id", str(output.call_args_list))
 
 
