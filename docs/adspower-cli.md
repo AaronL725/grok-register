@@ -247,6 +247,7 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 - WebUI 中刷新已选环境列表后，可点击「验证自有注册沙箱（模拟账号）」。入口复用本机同源 POST 限制，须明确确认，只会启动一个已保存且未被打开的环境。
 - 无凭证 CI 运行 `python -m pytest -q tests/test_owned_signup_sandbox.py tests/test_owned_browser_session.py tests/test_adspower_web.py`，验证本地真实 HTTP 请求、错误输入、无令牌访问拒绝、两个后端的一致页面逻辑、异常时清理和 UI 权限。CI 不会自动启动真实 AdsPower 环境。
 - 已有 AdsPower 环境必须保留；测试结束时通过现有受验证的官方 CLI 生命周期关闭，本代码绝不使用原生临时配置目录删除方式处理该环境。
+- AdsPower SunBrowser 157 不会确认 DrissionPage 4.1.1.4 发出的原生 `Input.dispatchMouseEvent`，因此该自有夹具在 AdsPower 后端使用 DOM 提交，并等待本地服务器实际收到 `/signup` 与 `/verify` POST；原生 Chromium 仍使用物理点击。该差异只属于自有夹具的输入适配，不改变第三方注册或批量环境调度。
 
 这是一项独立的自有沙箱工程能力；第三方注册调度由前述 `adspower_managed_cli_registration` 路径提供。两者都**不生成或修改指纹，也不修改供应商 HTTP 逐请求鉴权行为**。先前验证通过的自有 `data:` 页面/CDP 实机检查也不等价于第三方注册实机验收。生产环境必须继续保持 Loopback/CDP 端口不可公开访问。
 

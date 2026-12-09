@@ -7,12 +7,13 @@ from unittest.mock import Mock, patch
 import os
 from pathlib import Path
 import tempfile
+from threading import Thread
 import unittest
 
 from DrissionPage.errors import ElementNotFoundError, PageDisconnectedError
 from DrissionPage.items import NoneElement
 
-from owned_signup_sandbox import signup_sandbox
+from owned_signup_sandbox import SandboxState, signup_sandbox
 from owned_signup_e2e import (
     SandboxFlowError, _native_sandbox_options, _required_element, run_owned_signup,
 )
@@ -84,6 +85,19 @@ class LoopbackSignupTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 second.state.verification_code(identifier)
 
+    def test_wait_for_post_tracks_the_real_http_fixture(self):
+        with signup_sandbox() as sandbox:
+            parsed = urlsplit(sandbox.signup_url)
+            token = parse_qs(parsed.query)["token"][0]
+            worker = Thread(target=request, args=(
+                f"http://127.0.0.1:{parsed.port}/signup",
+                {"token": token, "email": "async@example.test"},
+            ))
+            worker.start()
+            self.assertTrue(sandbox.state.wait_for_post("/signup", timeout=2))
+            worker.join()
+        self.assertFalse(SandboxState().wait_for_post("/signup", timeout=0.01))
+
 
 class HttpBackedFakePage:
     """Simulates form clicks via the real local HTTP service, not a real browser."""
@@ -92,6 +106,7 @@ class HttpBackedFakePage:
         self.url = ""
         self.html = ""
         self.values = {}
+        self.click_modes = []
 
     def get(self, url):
         self._receive(request(url))
@@ -122,7 +137,8 @@ class FakeElement:
     def input(self, value):
         self.page.values[self.selector] = value
 
-    def click(self):
+    def click(self, by_js=False):
+        self.page.click_modes.append(by_js)
         parsed = urlsplit(self.page.url)
         params = parse_qs(parsed.query)
         fields = {"token": params["token"][0]}
@@ -147,7 +163,7 @@ class DualBrowserContractTests(unittest.TestCase):
         def fake_native(options):
             calls.append(("open_native", options))
             try:
-                yield type("Session", (), {"page": page})()
+                yield type("Session", (), {"page": page, "backend": "chromium"})()
             finally:
                 calls.append(("close_native", None))
 
@@ -157,7 +173,7 @@ class DualBrowserContractTests(unittest.TestCase):
             self.assertEqual(config, {"sandbox": True})
             calls.append(("open_adspower", profile_id))
             try:
-                yield type("Session", (), {"page": page})()
+                yield type("Session", (), {"page": page, "backend": "adspower"})()
             finally:
                 calls.append(("close_adspower", None))
 
@@ -172,6 +188,7 @@ class DualBrowserContractTests(unittest.TestCase):
         self.assertEqual([item[0] for item in calls], [
             "open_native", "close_native", "open_adspower", "close_adspower",
         ])
+        self.assertEqual(page.click_modes, [False, False, True, True])
 
     def test_browser_error_closes_context(self):
         events = []
@@ -251,7 +268,7 @@ class DualBrowserContractTests(unittest.TestCase):
                 if selector == "css:#submit-registration":
                     original = element.click
 
-                    def click():
+                    def click(by_js=False):
                         if self.send_post:
                             original()
                         raise TimeoutError("test-only timeout")

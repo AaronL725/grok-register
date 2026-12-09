@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from secrets import randbelow, token_urlsafe
-from threading import Lock, Thread
+from threading import Condition, Thread
+from time import monotonic
 from urllib.parse import parse_qs, quote, urlsplit
 import re
 
@@ -16,37 +17,48 @@ class SandboxState:
     """In-memory verification state. Never sends mail or persists accounts."""
 
     def __init__(self):
-        self._lock = Lock()
+        self._condition = Condition()
         self._requests = {}
         self._post_counts = {"/signup": 0, "/verify": 0}
 
     def record_post(self, path):
-        with self._lock:
+        with self._condition:
             if path in self._post_counts:
                 self._post_counts[path] += 1
+                self._condition.notify_all()
 
     def post_counts(self):
-        with self._lock:
+        with self._condition:
             return self._post_counts["/signup"], self._post_counts["/verify"]
+
+    def wait_for_post(self, path, timeout=10):
+        deadline = monotonic() + timeout
+        with self._condition:
+            while self._post_counts.get(path, 0) < 1:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    return False
+                self._condition.wait(remaining)
+            return True
 
     def create(self, email):
         if not _TEST_EMAIL.fullmatch(email):
             raise ValueError("sandbox_email_required")
         identifier = token_urlsafe(18)
-        with self._lock:
+        with self._condition:
             self._requests[identifier] = {
                 "email": email, "code": f"{randbelow(1000000):06d}", "completed": False,
             }
         return identifier
 
     def verification_code(self, identifier):
-        with self._lock:
+        with self._condition:
             return self._requests[identifier]["code"]
 
     def finish(self, identifier, code):
         if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
             return False
-        with self._lock:
+        with self._condition:
             item = self._requests.get(identifier)
             if item is None or item["completed"] or not compare_digest(item["code"], code):
                 return False
@@ -54,7 +66,7 @@ class SandboxState:
             return True
 
     def completed(self, identifier):
-        with self._lock:
+        with self._condition:
             return bool(self._requests.get(identifier, {}).get("completed"))
 
 
