@@ -93,6 +93,11 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          {
+            echo "### AdsPower native live acceptance"
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ -z "${ADS_API_KEY:-}" ]; then
             echo "Missing ADS_API_KEY environment secret; see repository Settings > Environments" >&2
             exit 1
@@ -133,6 +138,7 @@ jobs:
             exit 1
           fi
           python scripts/adspower_live_ci.py verify-cli-catalog "$test_dir/cli-catalog.log"
+          echo "| Official CLI account catalog | PASS |" >> "$GITHUB_STEP_SUMMARY"
 
           # A real browser/CDP test is opt-in, for one separately selected,
           # authorized profile. Secrets contain the profile ID; no profile
@@ -144,6 +150,7 @@ jobs:
               exit 1
             fi
             python scripts/adspower_live_browser.py
+            echo "| Selected browser and owned-page CDP | PASS |" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Owned browser/CDP smoke: NOT RUN (explicit opt-in required)"
           fi
@@ -153,13 +160,19 @@ jobs:
           # It opens only the same explicitly selected existing test profile.
           if [ "${ADS_ACCEPTANCE_RUN_PROJECT_SESSIONS:-false}" = "true" ]; then
             python -m scripts.adspower_managed_sessions_ci
+            echo "| Durable project-managed profile lifecycle | PASS |" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Project managed sessions: NOT RUN (explicit opt-in required)"
           fi
 
           # A 200/code:0 read without authorization is NOT a successful test.
           # The verifier suppresses profile data and vendor response bodies.
-          python scripts/adspower_live_ci.py verify
+          if python scripts/adspower_live_ci.py verify; then
+            echo "| Vendor raw HTTP per-request Key enforcement | PASS |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| Vendor raw HTTP per-request Key enforcement | FAIL (not enforced or unverified) |" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
 
   live-container:
@@ -206,4 +219,12 @@ jobs:
             --env ADS_ACCEPTANCE_KERNEL_VERSION --env ADS_ACCEPTANCE_RUN_CONTAINER \
             --env API_PORT=50329 \
             grok-register:adspower-live python -m scripts.adspower_container_live
+          {
+            echo "### AdsPower container live acceptance"
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Official CLI, Chrome kernel, owned-page CDP and managed sessions | PASS |"
+            echo ""
+            echo "Vendor raw HTTP request authentication is tested separately in the native job."
+          } >> "$GITHUB_STEP_SUMMARY"
 

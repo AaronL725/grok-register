@@ -37,6 +37,25 @@ class LiveEntrypointTests(unittest.TestCase):
                 self.assertIn(expected, p.stdout)
                 self.assertNotIn("Traceback", p.stderr)
 
+    def test_live_report_separates_browser_success_from_upstream_authentication(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn('echo "| Selected browser and owned-page CDP | PASS |"', workflow)
+        self.assertIn('echo "| Durable project-managed profile lifecycle | PASS |"', workflow)
+        self.assertIn('echo "| Official CLI, Chrome kernel, owned-page CDP and managed sessions | PASS |"', workflow)
+        self.assertIn('echo "| Vendor raw HTTP per-request Key enforcement | FAIL', workflow)
+        self.assertIn("if python scripts/adspower_live_ci.py verify; then", workflow)
+        self.assertNotIn("continue-on-error: true", workflow)
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', workflow)
+
+    def test_managed_docker_compose_does_not_publish_unauthenticated_vendor_api(self):
+        compose = (ROOT / "compose.adspower-managed.yaml").read_text(encoding="utf-8")
+        self.assertIn("network_mode: host", compose)
+        self.assertIn("ports: !reset []", compose)
+        self.assertIn('"127.0.0.1"', compose)
+        self.assertNotIn('"0.0.0.0"', compose)
+        self.assertNotIn("50325:50325", compose)
+        self.assertNotIn("docker.sock", compose)
+
     def test_manual_workflow_uses_import_safe_module_invocation(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("python -m scripts.adspower_managed_sessions_ci", workflow)

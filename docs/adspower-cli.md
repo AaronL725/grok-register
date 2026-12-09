@@ -11,13 +11,17 @@
 
 官方运行时由管理员在独立环境中维护，参见 [官方文档](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)。不要将运行时管理接口暴露到互联网。
 
-## 未完成的实机验收
+## 当前实机验收状态（2026-12-09）
 
-普通 CI 已在 Linux AMD64 上安装并执行过真实 CLI 的 `status` 命令，但**未启动真实登录态运行时**。会员 API 权限、浏览器内核、实际既有环境目录、真实 CDP 连接与可选侧车容器仍须在授权账号下验收。API 的成功状态不等于浏览器内核与会员权限已验证；普通 PR CI 不使用密钥。
+**已通过真实账号与真实浏览器测试**：[手动运行 #48128897492](https://github.com/AaronL725/grok-register/actions/runs/48128897492) 在 GitHub-hosted Ubuntu 24.04 上确认官方 CLI 2.1.7 查询已有环境、启动选定 Chrome 157 环境、经 CDP 操作自有 `data:` 页面、关闭环境；本项目的持久会话启动/查询/关闭也通过。独立 `live-container` Job 在非 root Debian 同用户镜像内完成 CLI 安装、官方内核安装、实际 CDP 页面操作、持久会话管理及清理，结果为 **PASS**。这些是实机操作，不是 Mock。
+
+**尚未满足的安全条件**：同一次运行中，原始 HTTP Local API 对无 Key、错误 Key 和正确 Key 都接受只读请求，严格负向校验报告 `authentication_not_enforced`，因此整项 Workflow 显示失败。这是供应商独立运行时的**逐请求鉴权未生效**，不能把已验证的本地进程归属当作供应商 HTTP 身份验证。供应商尚未提供可确认的独立 CLI 安全校验开关；仅可信单租户、同用户、未公开端口的 Linux 环境可使用已验证的项目管理模式，不能把未经鉴权的 HTTP 接口暴露出去。
+
+**仍未包含**：将 AdsPower 分配给现有第三方注册 Worker、自动轮换环境、对其他网站的真实注册测试。普通 PR CI 不读取真实凭证，不会替代以上安全限制。
 
 ## CI 验收范围
 
-独立的 AdsPower diagnostics contract 工作流包含本地诊断契约测试，以及隔离的 Linux AMD64 / Node.js 22 npm 软件包安装检查。后者仅解析官方 npm latest 标签，安装此次解析的确切版本（禁用生命周期脚本），验证包版本和入口文件；独立的安装器端到端 Job 也会在无密钥环境执行一次 `status`，但不启动真实服务，不读取真实凭证，也不将软件包复制至项目镜像。常规 Tests 工作流覆盖 API、配置校验、React 契约与 Docker 默认关闭路径。上述检查通过证明对应软件包可安装、CLI 的离线 `status` 可执行且本地诊断契约有效，不等于浏览器内核、运行时初始化、独立容器兼容性或真实连接通过。在本机运行的 WebUI 中启用并保存配置后，可查询 npm 官方最新稳定版，明确点击确认才会安装。此操作需要服务端预先安装 Node.js/npm，且仅支持 Linux AMD64 本机直接访问；默认 Docker 容器缺少 Node.js，因此不会自动安装。安装到当前服务用户的 ~/.local/share/grok-register/adspower-cli，按版本隔离，成功后原子切换 active 链接；不会提权、启动浏览器、调用第三方注册接口或自动调度环境。远程代理 WebUI 禁止此安装入口。既有环境的只读目录与自有页面手动验收入口已实现，但尚未完成真实账号验收。
+独立的 AdsPower diagnostics contract 工作流包含本地诊断契约测试，以及隔离的 Linux AMD64 / Node.js 22 npm 软件包安装检查。后者仅解析官方 npm latest 标签，安装此次解析的确切版本（禁用生命周期脚本），验证包版本和入口文件；独立的安装器端到端 Job 也会在无密钥环境执行一次 `status`，但不启动真实服务，不读取真实凭证，也不将软件包复制至项目镜像。常规 Tests 工作流覆盖 API、配置校验、React 契约与 Docker 默认关闭路径。上述检查通过证明对应软件包可安装、CLI 的离线 `status` 可执行且本地诊断契约有效，不等于浏览器内核、运行时初始化、独立容器兼容性或真实连接通过。在本机运行的 WebUI 中启用并保存配置后，可查询 npm 官方最新稳定版，明确点击确认才会安装。此操作需要服务端预先安装 Node.js/npm，且仅支持 Linux AMD64 本机直接访问；默认 Docker 容器缺少 Node.js，因此不会自动安装。安装到当前服务用户的 ~/.local/share/grok-register/adspower-cli，按版本隔离，成功后原子切换 active 链接；不会提权、启动浏览器、调用第三方注册接口或自动调度环境。远程代理 WebUI 禁止此安装入口。既有环境的只读目录、自有页面操作与项目持久会话已通过 #48128897492 真实账号验收；供应商原始 HTTP 逐请求鉴权仍失败。
 
 ## 独立运行时和人工环境管理（实验）
 
@@ -183,7 +187,7 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 
 该容器会**在运行期间**通过项目安装器安装固定版本官方 CLI 2.1.7，启动专用 CLI，安装并确认官方 Chrome 内核，通过真实 DrissionPage/CDP 操作自编写的 `data:` 页面，然后验证持久会话管理的启动、查询、关闭，并停止 CLI。整个过程不打开第三方注册页面、不公开凭证、环境 ID 或 CDP 地址，且不把下载的内核重新分发到镜像。
 
-**验收状态以单独的 `live-container` Job 输出为准**：普通 Docker CI 构建通过仅说明 Node/npm/容器与本机 WebUI 路由可用，不等于真实浏览器内核在 Debian 容器中可以运行。该 Job 尚须由管理员手动触发；即使它通过也不会改变原始 HTTP Local API 缺乏逐请求鉴权的发现。
+**验收状态以单独的 `live-container` Job 输出为准**：#48128897492 的该 Job 已真实通过官方 CLI 2.1.7、Chrome 157 内核、CDP、自有页面与项目管理会话；供应商原始 HTTP 逐请求鉴权仍未通过，不能混为一谈。
 
 
 ### 2026-12-09 实机验收脚本修复
