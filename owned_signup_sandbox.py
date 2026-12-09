@@ -34,6 +34,8 @@ class SandboxState:
             return self._requests[identifier]["code"]
 
     def finish(self, identifier, code):
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+            return False
         with self._lock:
             item = self._requests.get(identifier)
             if item is None or item["completed"] or not compare_digest(item["code"], code):
@@ -89,7 +91,7 @@ def signup_sandbox():
 
         def authorized(self, fields):
             token = self.value(fields, "token")
-            return bool(token) and compare_digest(token, secret)
+            return bool(token) and token.isascii() and compare_digest(token, secret)
 
         def do_GET(self):
             parsed = urlsplit(self.path)
