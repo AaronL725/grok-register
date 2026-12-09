@@ -116,6 +116,9 @@ jobs:
       - name: Build Docker image
         run: docker build --platform linux/amd64 --tag grok-register:local .
 
+      - name: Verify real native Chromium against isolated owned signup sandbox
+        run: docker run --rm --network none --entrypoint python grok-register:local -m scripts.owned_signup_e2e --backend chromium --confirm
+
       - name: Build optional same-user AdsPower image (without vendor credentials)
         run: docker build --platform linux/amd64 --target adspower-runtime --tag grok-register:adspower-ci .
 
