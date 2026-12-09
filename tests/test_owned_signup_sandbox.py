@@ -219,6 +219,28 @@ class DualBrowserContractTests(unittest.TestCase):
             with self.assertRaisesRegex(SandboxFlowError, "sandbox_browser_failed") as error:
                 run_owned_signup("chromium", options="native-test-options")
         self.assertIsInstance(error.exception.__cause__, PageDisconnectedError)
+        self.assertEqual(error.exception.status, "sandbox_browser_failed")
+        self.assertEqual(error.exception.stage, "signup_navigation")
+        self.assertEqual(events, ["closed"])
+
+    def test_failed_navigation_reports_stage_and_closes_context(self):
+        events = []
+        page = Mock()
+        page.get.return_value = False
+
+        @contextmanager
+        def session(_options):
+            try:
+                yield type("Session", (), {"page": page})()
+            finally:
+                events.append("closed")
+
+        with patch("owned_signup_e2e.local_browser_session", session):
+            with self.assertRaises(SandboxFlowError) as error:
+                run_owned_signup("chromium", options="native-test-options")
+        self.assertEqual(error.exception.status, "sandbox_navigation_failed")
+        self.assertEqual(error.exception.stage, "signup_navigation")
+        page.ele.assert_not_called()
         self.assertEqual(events, ["closed"])
 
     def test_native_options_use_explicit_deployment_browser_path(self):
