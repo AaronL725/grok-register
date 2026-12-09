@@ -16,7 +16,7 @@ from filelock import FileLock
 GROK2API_GO_IMPORT_TIMEOUT_SEC = 180
 
 
-def _append_account_line_unlocked(path, email, password, sso):
+def _append_record_unlocked(path, record):
     with open(path, "a+b") as handle:
         handle.seek(0, os.SEEK_END)
         separator = b""
@@ -24,9 +24,13 @@ def _append_account_line_unlocked(path, email, password, sso):
             handle.seek(-1, os.SEEK_END)
             if handle.read(1) not in (b"\n", b"\r"):
                 separator = b"\n"
-        handle.write(separator + f"{email}----{password}----{sso}\n".encode("utf-8"))
+        handle.write(separator + (record + "\n").encode("utf-8"))
         handle.flush()
         os.fsync(handle.fileno())
+
+
+def _append_account_line_unlocked(path, email, password, sso):
+    _append_record_unlocked(path, f"{email}----{password}----{sso}")
 
 
 def _normalize_output_path(path):
@@ -62,7 +66,7 @@ def ensure_account_line(path, email, password, sso):
             found = True
             if parts[1] == str(password):
                 continue
-            newline = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+            newline = line[len(line.rstrip("\r\n")):]
             lines[index] = "%s----%s----%s%s" % (email, password, sso, newline)
             updated = True
 
@@ -174,10 +178,7 @@ def queue_unsaved_account(path, payload, error):
     record["save_error"] = str(error)
     record["queued_at"] = datetime.now(timezone.utc).isoformat()
     with FileLock(pending_path + ".lock", timeout=30):
-        with open(pending_path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        _append_record_unlocked(pending_path, json.dumps(record, ensure_ascii=False))
         try:
             os.chmod(pending_path, 0o600)
         except Exception:
