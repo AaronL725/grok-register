@@ -41,7 +41,7 @@ export function OverviewPage({ status, statusText, logs, health, language, onNav
     <div className="content-grid">
       <section className="surface progress-surface">
         <div className="surface-heading"><div><h2>{t(language, 'progress')}</h2><p>{t(language, 'quickActions')}</p></div><strong className="progress-percent">{Math.round(percent)}%</strong></div>
-        <div className="progress-track"><span style={{ width: percent + '%' }} /></div>
+        <div className="progress-track" role="progressbar" aria-label={t(language, 'progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}><span style={{ width: percent + '%' }} /></div>
         <div className="progress-foot"><span>{completed} / {status.target || 0}</span><span>{statusText}</span></div>
         <div className="shortcut-grid">
           {actions.map(action => <button className="shortcut-card" key={action.page} type="button" onClick={() => onNavigate(action.page)}>
@@ -100,14 +100,14 @@ export function ConsolePage({ logs, language, onClear, onCopy }: {
       </div>
     </div>
     {manualCopy && <div className="manual-copy"><label>{language === 'zh' ? '手动复制日志' : 'Copy logs manually'}<textarea ref={copyText} readOnly value={filtered.map(entry => entry.line).join('\n')} /></label><button type="button" className="button button-quiet" onClick={() => copyText.current?.select()}>{language === 'zh' ? '全选' : 'Select all'}</button><button type="button" className="button button-quiet" onClick={() => setManualCopy(false)}>{language === 'zh' ? '关闭' : 'Close'}</button></div>}
-    <div className="terminal" ref={terminalRef} onScroll={() => {
+    <div className="terminal" tabIndex={0} role="region" aria-label={t(language, 'logs')} ref={terminalRef} onScroll={() => {
       const terminal = terminalRef.current
       if (terminal) followLogs.current = terminal.scrollHeight - terminal.scrollTop - terminal.clientHeight < 100
     }}>
       {filtered.length ? filtered.map(entry => {
         const tone = entry.line.includes('[!]') ? 'log-error' : entry.line.toLowerCase().includes('warn') ? 'log-warn' : entry.line.includes('[+]') ? 'log-good' : ''
         return <div className={'terminal-line ' + tone} key={entry.seq}><span className="terminal-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span></div>
-      }) : <div className="terminal-empty">{logs.length ? t(language, 'noActivity') : t(language, 'noLogs')}</div>}
+      }) : <div className="terminal-empty">{logs.length ? (language === 'zh' ? '没有匹配的日志' : 'No matching log messages') : t(language, 'noLogs')}</div>}
     </div>
     <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}</span><span>{language === 'zh' ? '实时日志' : 'Live logs'}</span></div>
   </section>

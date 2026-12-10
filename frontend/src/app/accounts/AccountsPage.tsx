@@ -428,7 +428,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     </section>}
     <section className="surface">
       <div className="surface-heading">
-        <div><h2>{label(language, 'title')}</h2><p>{label(language, 'description')}</p></div>
+        <h2>{language === 'zh' ? '记录列表' : 'Saved records'}</h2>
         <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => void refreshAccounts()}>{label(language, 'refresh')}</button>
       </div>
       <form className="account-filters" onSubmit={event => { event.preventDefault(); if (searchDraft === search && offset === 0) void refreshAccounts(); else { setSearch(searchDraft); setOffset(0) }; setSelected(new Set()) }}>
@@ -471,9 +471,9 @@ export function AccountsPage({ language, busy, onNotice }: {
       </div>
       {loading ? <p className="empty-state">{label(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{language === 'zh' ? '列表加载失败：' : 'Could not load list: '}{listError}</p> : items.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={label(language, 'title')}>
         <table className="data-table account-table"><thead><tr>
-          <th /><th>{language === 'zh' ? 'ID / 邮箱' : 'ID / Email'}</th><th>{label(language, 'provider')}</th><th>{label(language, 'registration')}</th>
+          <th scope="col"><span className="sr-only">{language === 'zh' ? '选择' : 'Select'}</span></th><th>{language === 'zh' ? 'ID / 邮箱' : 'ID / Email'}</th><th>{label(language, 'provider')}</th><th>{label(language, 'registration')}</th>
           <th>{label(language, 'authorization')}</th><th>{label(language, 'cpa')}</th><th>{label(language, 'local')} / {label(language, 'remote')}</th>
-          <th>{label(language, 'created')}</th><th />
+          <th>{label(language, 'created')}</th><th>{language === 'zh' ? '操作' : 'Actions'}</th>
         </tr></thead><tbody>{items.map(account => <tr key={account.id}>
           <td><input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} /></td>
           <td><strong>#{account.id} · {account.email}</strong></td>
@@ -490,7 +490,7 @@ export function AccountsPage({ language, busy, onNotice }: {
         <span>{label(language, 'total')} {total}</span>
         <div className="toolbar-actions">
           <button className="button button-quiet" type="button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{label(language, 'previous')}</button>
-          <span>{label(language, 'page')} {Math.floor(offset / PAGE_SIZE) + 1} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
+          <span>{label(language, 'page')} {Math.min(Math.floor(offset / PAGE_SIZE) + 1, Math.max(1, Math.ceil(total / PAGE_SIZE)))} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
           <button className="button button-quiet" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>{label(language, 'next')}</button>
         </div>
       </div>

@@ -63,7 +63,12 @@ def check_browser(browser_type):
                 for language in (0, 1):
                     page.locator(".language-switch button").nth(language).click()
                     for i in range(7):
+                        if width <= 700:
+                            page.locator(".mobile-nav-toggle").click()
                         nav.nth(i).click()
+                        if width <= 700:
+                            expect(page.locator(".mobile-nav-toggle")).to_have_attribute("aria-expanded", "false")
+                            assert page.locator(".sidebar").bounding_box()["height"] <= 80
                         expect(nav.nth(i)).to_have_attribute("aria-current", "page")
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (browser_type.name, width, scheme, language, i)
                         if i in (4, 5):

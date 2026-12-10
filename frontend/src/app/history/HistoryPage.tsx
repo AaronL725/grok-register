@@ -297,7 +297,7 @@ export function HistoryPage({ language, onNotice }: {
   return <div className="page-stack">
     <section className="surface">
       <div className="surface-heading">
-        <div><h2>{t(language, 'title')}</h2><p>{t(language, 'description')}</p></div>
+        <h2>{language === 'zh' ? '历史记录' : 'Recorded runs'}</h2>
         <button className="button button-quiet" type="button" disabled={loading}
           onClick={() => void refreshHistory()}>
           {t(language, 'refresh')}
@@ -313,7 +313,7 @@ export function HistoryPage({ language, onNotice }: {
             <th>{t(language, 'id')}</th><th>{t(language, 'status')}</th><th>{t(language, 'requested')}</th>
             <th>{t(language, 'processed')}</th><th>{t(language, 'succeeded')}</th><th>{t(language, 'failed')}</th>
             <th>{t(language, 'uncertain')}</th><th>{t(language, 'warnings')}</th><th>{t(language, 'rate')}</th>
-            <th>{t(language, 'attempts')}</th><th>{t(language, 'started')}</th><th />
+            <th>{t(language, 'attempts')}</th><th>{t(language, 'started')}</th><th>{language === 'zh' ? '操作' : 'Actions'}</th>
           </tr></thead><tbody>{runs.map(run => <tr key={run.id}>
             <td>#{run.id}</td><td><Pill value={run.status} language={language} /></td>
             <td>{run.requested_count}</td><td>{run.processed_count}</td><td>{run.success_count}</td>
@@ -326,7 +326,7 @@ export function HistoryPage({ language, onNotice }: {
         <table className="data-table history-table"><thead><tr>
           <th>{t(language, 'id')}</th><th>{t(language, 'status')}</th><th>{t(language, 'requested')}</th>
           <th>{t(language, 'processed')}</th><th>{t(language, 'succeeded')}</th><th>{t(language, 'failed')}</th>
-          <th>{t(language, 'started')}</th><th>{t(language, 'finished')}</th><th />
+          <th>{t(language, 'started')}</th><th>{t(language, 'finished')}</th><th>{language === 'zh' ? '操作' : 'Actions'}</th>
         </tr></thead><tbody>{reauthJobs.map(job => <tr key={job.id}>
           <td>#{job.id}</td><td><Pill value={job.status} language={language} /></td>
           <td>{job.requested_count}</td><td>{job.processed_count}</td><td>{job.success_count}</td><td>{job.failed_count}</td>
@@ -338,7 +338,7 @@ export function HistoryPage({ language, onNotice }: {
         <span>{t(language, 'total')} {total}</span>
         <div className="toolbar-actions">
           <button className="button button-quiet" type="button" disabled={offset === 0 || loading} onClick={() => { changeTab(tab); setOffset(Math.max(0, offset - PAGE_SIZE)) }}>{t(language, 'previous')}</button>
-          <span>{t(language, 'page')} {Math.floor(offset / PAGE_SIZE) + 1} / {pageCount}</span>
+          <span>{t(language, 'page')} {Math.min(Math.floor(offset / PAGE_SIZE) + 1, pageCount)} / {pageCount}</span>
           <button className="button button-quiet" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => { changeTab(tab); setOffset(offset + PAGE_SIZE) }}>{t(language, 'next')}</button>
         </div>
       </div>

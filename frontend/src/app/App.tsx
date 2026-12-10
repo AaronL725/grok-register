@@ -690,6 +690,10 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   onSignOut: () => Promise<void>; authBusy: boolean
 }) {
   const [page, setPage] = useState<Page>('overview')
+  const [navOpen, setNavOpen] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousPage = useRef(page)
+  const navigate = (next: Page) => { setPage(next); setNavOpen(false) }
   const [config, setConfig] = useState<Config>({})
   const [configLoaded, setConfigLoaded] = useState(false)
   const [configLoading, setConfigLoading] = useState(false)
@@ -1033,7 +1037,11 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
     }
   }
 
-  useEffect(() => { window.scrollTo(0, 0) }, [page])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    if (previousPage.current !== page) heading.current?.focus({ preventScroll: true })
+    previousPage.current = page
+  }, [page])
 
   const pageInfo = pageMeta[page]
   const connectionLabel = statusConnected === false || logsConnected === false
@@ -1047,11 +1055,11 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand-lockup"><BrandSymbol /><div><strong>{t(language, 'product')}</strong><small>{t(language, 'subtitle')}</small></div></div>
+      <div className="brand-lockup"><BrandSymbol /><div><strong>{t(language, 'product')}</strong><small>{t(language, 'subtitle')}</small></div><button className="mobile-nav-toggle" type="button" aria-controls="workspace-navigation" aria-expanded={navOpen} aria-label={language === 'zh' ? '页面导航' : 'Page navigation'} onClick={() => setNavOpen(value => !value)}><Icon name={navOpen ? 'close' : 'menu'} /></button></div>
       <div className="sidebar-rule" />
       <span className="nav-caption">{language === 'zh' ? '工作区' : 'WORKSPACE'}</span>
-      <nav className="side-nav" aria-label={language === 'zh' ? '主导航' : 'Primary navigation'}>
-        {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} aria-current={page === key ? 'page' : undefined} onClick={() => setPage(key)}>
+      <nav id="workspace-navigation" className={'side-nav' + (navOpen ? ' is-open' : '')} aria-label={language === 'zh' ? '主导航' : 'Primary navigation'}>
+        {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} aria-current={page === key ? 'page' : undefined} onClick={() => navigate(key)}>
           <span className="nav-mark">{pageMeta[key].mark}</span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
         </button>)}
       </nav>
@@ -1074,7 +1082,7 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
       </header>
 
       <div className="page-heading">
-        <div><span className="eyebrow">GROK REGISTER / {pageInfo.mark}</span><h1>{t(language, pageInfo.title)}</h1><p>{t(language, pageInfo.description)}</p></div>
+        <div><span className="eyebrow">GROK REGISTER / {pageInfo.mark}</span><h1 ref={heading} tabIndex={-1}>{t(language, pageInfo.title)}</h1><p>{t(language, pageInfo.description)}</p></div>
         <div className="global-actions">
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(false)} disabled={isBusy || healthBusy || saving}>{healthBusy ? t(language, 'checking') : t(language, 'staticCheck')}</button>
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(true)} disabled={isBusy || healthBusy || saving}>{t(language, 'onlineCheck')}</button>
@@ -1090,7 +1098,7 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
       </div>}
 
       <div className="page-content">
-        {page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={setPage} />}
+        {page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={navigate} />}
         {page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}

@@ -130,4 +130,8 @@ def check_webui(tab):
     tab.run_js("window.uiFixture.database = 'second-db'; document.querySelector('.page-content .surface-heading button').click()")
     wait(tab, "return !document.querySelector('.page-content').textContent.includes('Registration run #1')",
          "Cross-database history detail remained open")
+    tab.run_js("window.uiFixture.mailboxError = false")
+    navigate(3)
+    tab.run_js("window.confirm = () => true; document.querySelector('.mailbox-actions button').click()")
+    wait(tab, "return !document.querySelector('.mailbox-editor .dirty-count') && !!document.querySelector('.mailbox-editor textarea:not(:disabled)')", "Clean mailbox fixture was not loaded")
     print("WebUI offline interactions passed", flush=True)

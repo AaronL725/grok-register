@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { Language } from './configFields'
 
 type Theme = 'system' | 'light' | 'dark'
@@ -7,10 +7,11 @@ export function BrandSymbol() {
   return <img className="brand-symbol" src="/favicon.svg" alt="" width={42} height={42} />
 }
 
-export function Icon({ name }: { name: 'search' | 'external' | 'close' }) {
+export function Icon({ name }: { name: 'search' | 'external' | 'close' | 'menu' }) {
   return <svg className="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     {name === 'search' ? <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>
       : name === 'external' ? <path d="M6 18 18 6M8 6h10v10" />
+      : name === 'menu' ? <path d="M4 6h16M4 12h16M4 18h16" />
       : <path d="m6 6 12 12M18 6 6 18" />}
   </svg>
 }
@@ -26,7 +27,7 @@ export function useAppearance() {
     const saved = localStorage.getItem('grok_register_theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
       const effective = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme
