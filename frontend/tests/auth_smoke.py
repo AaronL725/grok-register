@@ -1,6 +1,23 @@
 """Exercise the built authentication UI with synthetic responses, no live accounts."""
 
+import time
+
+from DrissionPage.errors import ContextLostError
+
 from webui_smoke import wait
+
+
+def wait_after_navigation(tab, script, description):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            if tab.run_js(script):
+                return
+        except ContextLostError:
+            # Refresh replaces the JavaScript execution context.
+            pass
+        time.sleep(0.05)
+    raise AssertionError(description)
 
 
 def check_auth_ui(tab):
@@ -49,14 +66,14 @@ def check_auth_ui(tab):
     identifier = tab.run_cdp("Page.addScriptToEvaluateOnNewDocument", source=script)["identifier"]
     try:
         tab.refresh()
-        wait(tab, "return !!document.querySelector('.login-loading .login-error')",
+        wait_after_navigation(tab, "return !!document.querySelector('.login-loading .login-error')",
              "Initial connection failure did not display retry state")
         wait(tab, "return !!document.querySelector('.app-shell')",
              "Unauthenticated local mode failed to recover automatically")
         assert tab.run_js("return !document.querySelector('.logout-button')")
         tab.run_js("sessionStorage.setItem('auth-fixture-mode', 'auth')")
         tab.refresh()
-        wait(tab, "return !!document.querySelector('.login-form')", "Login form did not appear")
+        wait_after_navigation(tab, "return !!document.querySelector('.login-form')", "Login form did not appear")
         for width in (1440, 768, 390, 320):
             tab.run_cdp("Emulation.setDeviceMetricsOverride", width=width, height=900,
                         deviceScaleFactor=1, mobile=False)
