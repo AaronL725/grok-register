@@ -290,6 +290,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
         setItems([])
         setTotal(0)
         setSelected(new Set())
+        statsDatabase.current = ''
         setStats(null)
         ++detailRequestVersion.current
         setDetail(null)
