@@ -162,6 +162,8 @@ jobs:
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/grok-register.sqlite3
           docker compose --project-name "$project" exec --no-TTY app test -d /app/data/outputs
           docker compose --project-name "$project" exec --no-TTY app python frontend/tests/sponsor_smoke.py
+          mkdir -p webui-screenshots
+          docker compose --project-name "$project" cp app:/tmp/webui-screenshots/. webui-screenshots/
 
           # Exercise the documented offline backup procedure on disposable CI volumes.
           backup="$(mktemp -d)"
