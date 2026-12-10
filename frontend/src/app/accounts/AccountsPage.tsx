@@ -266,6 +266,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
         currentDatabaseId.current = result.database_id
         setDatabaseId(result.database_id)
         setSelected(new Set())
+        statsDatabase.current = ''
         setStats(null)
         ++detailRequestVersion.current
         setDetail(null)

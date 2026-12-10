@@ -19,7 +19,7 @@ export function ProxyPage({ snapshot, preflight, readError, busy, language, onAc
       (probe.latency_ms ? ' · ' + probe.latency_ms + 'ms' : '') + (probe.exit_ip ? ' · ' + probe.exit_ip : '')
   }
   return <div className="page-stack">
-    <div className="section-toolbar"><div><span className="eyebrow">{language === 'zh' ? '网络 / 探测' : 'NETWORK / PROBES'}</span><p className="muted">{snapshot?.mode || '—'} · {nodes.length} {language === 'zh' ? '个节点' : 'nodes'}</p></div>
+    <div className="section-toolbar"><div><span className="eyebrow">{language === 'zh' ? '网络 / 探测' : 'NETWORK / PROBES'}</span><p className="muted">{language === 'zh' ? (snapshot?.mode === 'direct' ? '直连' : snapshot?.mode === 'proxy' ? '代理模式' : snapshot?.mode || '—') : snapshot?.mode || '—'} · {nodes.length} {language === 'zh' ? '个节点' : 'nodes'}</p></div>
       <div className="toolbar-actions">
         <button className="button button-quiet" type="button" disabled={busy} onClick={() => onAction('reload')}>{t(language, 'reload')}</button>
         <button className="button button-primary" type="button" disabled={busy} onClick={() => onAction('test')}>{busy ? t(language, 'checking') : t(language, 'test')}</button>

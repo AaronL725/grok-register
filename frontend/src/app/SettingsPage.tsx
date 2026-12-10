@@ -62,6 +62,18 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
   })).filter(group => group.fields.length > 0)
   const [currentCategory, setCurrentCategory] = useState('')
   const [categoryOpen, setCategoryOpen] = useState(false)
+  useEffect(() => {
+    if (query) return
+    const update = () => {
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('.config-section[id^="config-group-"]'))
+      const visible = sections.filter(section => section.getBoundingClientRect().top <= (window.innerWidth <= 700 ? 85 : 120))
+      const current = visible[visible.length - 1] || sections[0]
+      if (current) setCurrentCategory(current.id.replace('config-group-', ''))
+    }
+    window.addEventListener('scroll', update, { passive: true })
+    update()
+    return () => window.removeEventListener('scroll', update)
+  }, [query])
   return <div className="page-stack">
     <div className="section-toolbar config-save-bar">
       <div><span className="eyebrow">{t(language, 'configGroups')}</span><p className="muted">{t(language, 'configHint')}</p>

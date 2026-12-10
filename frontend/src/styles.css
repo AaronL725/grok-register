@@ -5,7 +5,7 @@
   color-scheme: light;
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;
+  font-synthesis: weight;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   --bg: #f1f4f9;
@@ -30,7 +30,7 @@
   --radius-control: 12px;
   --radius-small: 8px;
   --radius-pill: 999px;
-  --font-body: 13px;
+  --font-body: 14px;
   --font-meta: 11px;
   --glass: linear-gradient(155deg, #ffffffdf, #eef3f9bf);
   --glass-tint: linear-gradient(155deg, #f7fbff, #dce8fa);
@@ -191,10 +191,11 @@ a { color: inherit; text-decoration: none; }
 .sponsor-banner:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 11px; }
 .metric-card { min-width: 0; padding: 14px; border: 1px solid var(--line-soft); border-radius: var(--radius-control); background: var(--panel-soft); }
-.metric-label { display: block; color: var(--muted); font-size: 12px; font-weight: 650; }
+.metric-label { display: block; color: var(--muted); font-size: 12px; font-weight: 650; line-height: 1.4; }
 .metric-value { overflow-wrap: anywhere; display: block; margin-top: 10px; color: var(--text); font-size: 28px; line-height: 1; font-weight: 650; letter-spacing: -.9px; font-variant-numeric: tabular-nums; }
 .tone-good { color: var(--good); } .tone-bad { color: var(--bad); } .tone-warn { color: var(--warn); }
 .content-grid { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(310px,.75fr); gap: 17px; align-items: start; }
+.progress-surface, .health-surface { background: color-mix(in srgb, var(--panel) 95%, transparent); backdrop-filter: blur(10px) saturate(115%); }
 .progress-percent { color: var(--accent); font-size: 21px; }
 .progress-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--panel-raised); }
 .progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width .3s ease; }
@@ -237,7 +238,7 @@ a { color: inherit; text-decoration: none; }
 .config-control-wrap.is-wide { grid-column: 1 / -1; }
 .config-control-wrap .validation-error { color: var(--bad); font-size: 12px; }
 .config-category-toggle { min-height: 40px; padding: 8px 14px; border: 1px solid var(--glass-border); border-radius: var(--radius-control); background: var(--panel); color: var(--text); }
-.config-category-links { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 7px; }
+.config-category-links { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 7px; max-height: 180px; overflow-y: auto; }
 .config-category-link.is-active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .config-category-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .config-category-search { flex: 1 1 180px; }
@@ -274,7 +275,7 @@ a { color: inherit; text-decoration: none; }
 .source-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .source-card { display: grid; gap: 7px; padding: 13px; border: 1px solid var(--line-soft); border-radius: var(--radius-control); background: color-mix(in srgb, var(--text) 2%, transparent); }
 .source-card strong { color: var(--text); font-size: 12px; }
-.source-card span { color: var(--text); font-size: 20px; font-weight: 800; }
+.source-card span { color: var(--text); font-size: 20px; font-weight: 750; }
 .source-card small { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .table-wrap { width: 100%; overflow: auto; max-height: min(70dvh, 800px); scrollbar-color: var(--line) transparent; }
 .data-table thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
@@ -492,6 +493,9 @@ a { color: inherit; text-decoration: none; }
 .history-tabs button { min-height: 36px; padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; }
 .history-tabs button.active { border-color: var(--glass-border); color: var(--accent); background: var(--panel); box-shadow: var(--rim), var(--shadow-control); }
 .history-table { min-width: 790px; }
+.history-table .button-small { white-space: nowrap; min-width: max-content; }
+.history-table th { letter-spacing: 0; }
+.account-mobile-card-head input { accent-color: var(--primary); }
 @media (max-width: 980px) {
   .account-filter-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .detail-status-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
