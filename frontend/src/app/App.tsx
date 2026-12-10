@@ -1058,6 +1058,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
   }, [page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
 
   const signOut = async () => {
+    if ((dirty.size || mailboxDirty) && !window.confirm(language === 'zh' ? '退出登录将丢弃未保存的修改，继续？' : 'Signing out discards unsaved changes. Continue?')) return
     try {
       await onSignOut()
     } catch (error) {
@@ -1273,7 +1274,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
             <button type="button" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
             <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           </div>
-          {auth.enabled && <button className="button button-quiet" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
+          {auth.enabled && <button className="button button-quiet logout-button" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
           <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </header>
