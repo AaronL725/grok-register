@@ -88,6 +88,8 @@ def intercept(route):
         search = query.get("search", [""])[0]
         rows = [account for account in ACCOUNTS if search.lower() in account["email"].lower()]
         route.fulfill(json={"items": rows[offset:offset + limit], "total": len(rows), "database_id": "fixture"})
+    elif path == "/api/accounts/1":
+        route.fulfill(json={"account": ACCOUNTS[0]})
     elif path.startswith("/api/"):
         if request.method != "GET":
             route.fulfill(status=405, json={"detail": "Unmocked write operation"})
@@ -153,14 +155,37 @@ def check_browser(browser_type):
                 expect(nav.nth(6)).to_have_attribute("aria-current", "page")
                 page.locator(".theme-picker").select_option("light" if scheme == "dark" else "dark")
                 expect(page.locator("html")).to_have_attribute("data-theme", "light" if scheme == "dark" else "dark")
-                if width == 1280 and scheme == "light":
-                    nav.nth(1).click()
-                    field = page.locator(".config-section input[type=number]").first
-                    expect(field).to_be_visible()
-                    field.fill("2")
-                    page.locator(".config-save-bar .button-primary").click()
-                    expect(field).to_have_value("2")
-                    assert CONFIG["register_count"] == 2
+                if scheme == "light" and width in (1280, 390):
+                    def open_page(index):
+                        if width <= 700:
+                            page.locator(".mobile-nav-toggle").click()
+                        nav.nth(index).click()
+
+                    open_page(5)
+                    page.locator(".advanced-filter-toggle").click()
+                    expect(page.locator("#account-advanced-filters")).to_be_visible()
+                    page.screenshot(path=str(OUTPUT / f"{browser_type.name}-state-filters-{width}.png"), animations="disabled")
+                    page.locator(".account-mobile-card button" if width <= 700 else ".account-table tbody button").first.click()
+                    expect(page.locator("dialog[open]")).to_be_visible()
+                    page.screenshot(path=str(OUTPUT / f"{browser_type.name}-state-account-detail-{width}.png"), animations="disabled")
+                    page.keyboard.press("Escape")
+                    expect(page.locator("dialog[open]")).to_have_count(0)
+                    open_page(6)
+                    page.locator(".history-table tbody button").first.click()
+                    expect(page.locator(".history-detail")).to_be_visible()
+                    page.screenshot(path=str(OUTPUT / f"{browser_type.name}-state-history-detail-{width}.png"), animations="disabled")
+
+                    if width == 1280:
+                        open_page(1)
+                        field = page.locator(".config-section input[type=number]").first
+                        expect(field).to_be_visible()
+                        field.fill("999999")
+                        expect(page.locator(".config-control-wrap .validation-error").first).to_be_visible()
+                        page.screenshot(path=str(OUTPUT / f"{browser_type.name}-state-config-invalid-{width}.png"), animations="disabled")
+                        field.fill("2")
+                        page.locator(".config-save-bar .button-primary").click()
+                        expect(field).to_have_value("2")
+                        assert CONFIG["register_count"] == 2
                 context.close()
         print(browser_type.name + ": 7 pages, editable config, responsive appearance and fixture data passed", flush=True)
 
