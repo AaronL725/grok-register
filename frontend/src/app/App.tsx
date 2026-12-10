@@ -9,6 +9,7 @@ import { configGroups, type ConfigField, type Language } from './configFields'
 import { AccountsPage } from './accounts/AccountsPage'
 import { HistoryPage } from './history/HistoryPage'
 import { LoginPage } from './LoginPage'
+import { BrandSymbol, Icon, SearchField, ThemePicker } from './ui'
 
 type Page = 'overview' | 'settings' | 'proxy' | 'mailbox' | 'console' | 'accounts' | 'history'
 type Notice = { text: string; error?: boolean }
@@ -598,15 +599,6 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
     { page: 'console', title: t(language, 'console'), description: language === 'zh' ? '查看实时执行日志' : 'Inspect live execution logs', mark: 'LOG' },
   ]
   return <div className="page-stack">
-    <section className="hero-panel">
-      <div className="hero-copy">
-        <span className="eyebrow">CONTROL / 01</span>
-        <h2>{language === 'zh' ? '运行状态，一目了然。' : 'Your operations, at a glance.'}</h2>
-        <p>{language === 'zh' ? '从一个工作台管理注册任务、依赖状态与本地资源。' : 'Manage registration jobs, dependencies and local resources from one workspace.'}</p>
-      </div>
-      <div className="hero-state"><StatusBadge status={status} language={language} /><span className="hero-state-label">{status.maintenance || t(language, 'local')}</span></div>
-      <div className="hero-grid-mark" aria-hidden="true" />
-    </section>
     <section className="metric-grid">
       <Metric label={t(language, 'target')} value={status.target} />
       <Metric label={t(language, 'success')} value={status.success} tone="tone-good" />
@@ -615,9 +607,6 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
       <Metric label={t(language, 'uncertain')} value={status.uncertain} />
       <Metric label={t(language, 'warnings')} value={status.warnings} tone="tone-warn" />
     </section>
-    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
-      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
-    </a>
     <div className="content-grid">
       <section className="surface progress-surface">
         <div className="surface-heading"><div><h2>{t(language, 'progress')}</h2><p>{t(language, 'quickActions')}</p></div><strong className="progress-percent">{Math.round(percent)}%</strong></div>
@@ -625,7 +614,7 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
         <div className="progress-foot"><span>{completed} / {status.target || 0}</span><span>{taskStatusLabel(status, language)}</span></div>
         <div className="shortcut-grid">
           {actions.map(action => <button className="shortcut-card" key={action.page} type="button" onClick={() => onNavigate(action.page)}>
-            <span className="shortcut-mark">{action.mark}</span><strong>{action.title}</strong><small>{action.description}</small><span className="shortcut-arrow">↗</span>
+            <span className="shortcut-mark">{action.mark}</span><strong>{action.title}</strong><small>{action.description}</small><span className="shortcut-arrow"><Icon name="external" /></span>
           </button>)}
         </div>
       </section>
@@ -640,11 +629,18 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
       </section>
     </div>
     <section className="surface activity-surface">
-      <div className="surface-heading"><div><h2>{t(language, 'latestActivity')}</h2><p>{t(language, 'activityDesc')}</p></div><button className="text-button" type="button" onClick={() => onNavigate('console')}>{t(language, 'open')} ↗</button></div>
+      <div className="surface-heading"><div><h2>{t(language, 'latestActivity')}</h2><p>{t(language, 'activityDesc')}</p></div><button className="text-button" type="button" onClick={() => onNavigate('console')}>{t(language, 'open')} <Icon name="external" /></button></div>
       {logs.length ? <div className="activity-list">{logs.slice(-8).reverse().map(entry => <div className="activity-row" key={entry.seq}>
         <span className="activity-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span>
       </div>)}</div> : <p className="empty-state">{t(language, 'noActivity')}</p>}
     </section>
+    <aside className="sponsor-section" aria-label={language === 'zh' ? '项目赞助' : 'Project sponsor'}>
+      <span className="sponsor-label">{language === 'zh' ? '项目赞助' : 'Project sponsor'}</span>
+    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
+      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
+    </a>
+
+    </aside>
   </div>
 }
 
@@ -781,6 +777,8 @@ function ConsolePage({ logs, language, onClear, onCopy }: {
   logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => void
 }) {
   const [query, setQuery] = useState('')
+  const [manualCopy, setManualCopy] = useState(false)
+  const copyText = useRef<HTMLTextAreaElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const followLogs = useRef(true)
   const filtered = useMemo(() => {
@@ -794,12 +792,13 @@ function ConsolePage({ logs, language, onClear, onCopy }: {
   }, [lastVisibleSeq])
   return <section className="surface console-surface">
     <div className="console-toolbar">
-      <label className="search-box"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t(language, 'searchLogs')} /></label>
+      <SearchField value={query} onChange={setQuery} label={t(language, 'searchLogs')} />
       <div className="toolbar-actions">
-        <button className="button button-quiet" type="button" onClick={() => onCopy(filtered)}>{t(language, 'copyLogs')}</button>
+        <button className="button button-quiet" type="button" onClick={() => { if (navigator.clipboard?.writeText) onCopy(filtered); else setManualCopy(true) }}>{t(language, 'copyLogs')}</button>
         <button className="button button-quiet" type="button" onClick={onClear}>{t(language, 'clearLogs')}</button>
       </div>
     </div>
+    {manualCopy && <div className="manual-copy"><label>{language === 'zh' ? '手动复制日志' : 'Copy logs manually'}<textarea ref={copyText} readOnly value={filtered.map(entry => entry.line).join('\n')} /></label><button type="button" className="button button-quiet" onClick={() => copyText.current?.select()}>{language === 'zh' ? '全选' : 'Select all'}</button><button type="button" className="button button-quiet" onClick={() => setManualCopy(false)}>{language === 'zh' ? '关闭' : 'Close'}</button></div>}
     <div className="terminal" ref={terminalRef} onScroll={() => {
       const terminal = terminalRef.current
       if (terminal) followLogs.current = terminal.scrollHeight - terminal.scrollTop - terminal.clientHeight < 100
@@ -809,7 +808,7 @@ function ConsolePage({ logs, language, onClear, onCopy }: {
         return <div className={'terminal-line ' + tone} key={entry.seq}><span className="terminal-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span></div>
       }) : <div className="terminal-empty">{logs.length ? t(language, 'noActivity') : t(language, 'noLogs')}</div>}
     </div>
-    <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}</span><span>LIVE · NO STORE</span></div>
+    <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}</span><span>{language === 'zh' ? '实时日志' : 'Live logs'}</span></div>
   </section>
 }
 
@@ -882,7 +881,7 @@ export function App() {
   if (auth === null) {
     return <main className="login-shell">
       <section className="login-card login-loading" aria-live="polite">
-        <div className="brand-symbol">GR<span>.</span></div>
+        <BrandSymbol />
         <p>{authError ? (language === 'zh' ? '连接异常，正在重试…' : 'Connection unavailable. Retrying…') : t(language, 'authChecking')}</p>
         {authError && <p className="login-error">{authError}</p>}
       </section>
@@ -1249,33 +1248,43 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
     }
   }
 
+  useEffect(() => { window.scrollTo(0, 0) }, [page])
+
   const pageInfo = pageMeta[page]
-  const statusText = taskStatusLabel(status, language)
+  const connectionLabel = statusConnected === false || logsConnected === false
+    ? (language === 'zh' ? '连接中断' : 'Disconnected')
+    : statusConnected === null || logsConnected === null
+      ? (language === 'zh' ? '连接中' : 'Connecting')
+      : (language === 'zh' ? '已连接' : 'Connected')
+  const connectionState = statusConnected === false || logsConnected === false ? 'offline'
+    : statusConnected === true && logsConnected === true ? 'online' : 'connecting'
+  const statusText = connectionState === 'online' ? taskStatusLabel(status, language) : connectionLabel
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand-lockup"><div className="brand-symbol">GR<span>.</span></div><div><strong>{t(language, 'product')}</strong><small>{t(language, 'subtitle')}</small></div></div>
+      <div className="brand-lockup"><BrandSymbol /><div><strong>{t(language, 'product')}</strong><small>{t(language, 'subtitle')}</small></div></div>
       <div className="sidebar-rule" />
       <span className="nav-caption">{language === 'zh' ? '工作区' : 'WORKSPACE'}</span>
-      <nav className="side-nav" aria-label="Primary navigation">
+      <nav className="side-nav" aria-label={language === 'zh' ? '主导航' : 'Primary navigation'}>
         {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} aria-current={page === key ? 'page' : undefined} onClick={() => setPage(key)}>
           <span className="nav-mark">{pageMeta[key].mark}</span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
         </button>)}
       </nav>
-      <div className="sidebar-bottom"><span className="local-indicator"><i />{auth.enabled ? (auth.username || 'AUTHENTICATED') : '127.0.0.1 : 8092'}</span><span className="sidebar-note">{auth.enabled ? (language === 'zh' ? '已登录会话' : 'AUTHENTICATED SESSION') : t(language, 'local')}</span></div>
+      <div className="sidebar-bottom"><span className={'local-indicator ' + connectionState}><i aria-hidden="true" />{connectionLabel} · {auth.enabled ? (auth.username || (language === 'zh' ? '已登录' : 'Signed in')) : window.location.host}</span><span className="sidebar-note">{auth.enabled ? (language === 'zh' ? '已登录会话' : 'AUTHENTICATED SESSION') : t(language, 'local')}</span></div>
     </aside>
 
     <main className="main-area">
       <header className="topbar">
-        <div className="breadcrumb"><span>WORKSPACE</span><b>/</b><strong>{t(language, pageInfo.label)}</strong></div>
+        <div className="breadcrumb"><span>{language === 'zh' ? '工作区' : 'Workspace'}</span><b>/</b><strong>{t(language, pageInfo.label)}</strong></div>
         <div className="topbar-actions">
-          <StatusBadge status={status} language={language} />
+          {connectionState === 'online' ? <StatusBadge status={status} language={language} /> : <span className={'status-badge connection-' + connectionState}><span className="status-dot" />{connectionLabel}</span>}
           <div className="language-switch" aria-label={t(language, 'language')}>
-            <button type="button" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
-            <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
+            <button type="button" aria-pressed={language === 'zh'} aria-label="中文" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
+            <button type="button" aria-pressed={language === 'en'} aria-label="English" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           </div>
+          <ThemePicker language={language} />
           {auth.enabled && <button className="button button-quiet logout-button" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
-          <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub <Icon name="external" /></a>
         </div>
       </header>
 
@@ -1292,7 +1301,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
 
       {(statusConnected === false || logsConnected === false) && <div className="notice-bar is-error" role="status">{language === 'zh' ? '服务连接异常，显示的任务或日志可能不是最新状态。正在自动重连。' : 'Connection interrupted. Task or log data may be stale; reconnecting automatically.'}</div>}
       {notice && <div className={'notice-bar' + (notice.error ? ' is-error' : '')} role="status">
-        <span>{notice.error ? '!' : '•'}</span>{notice.text}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
+        <span>{notice.error ? '!' : '•'}</span>{notice.text}<button type="button" onClick={() => setNotice(null)} aria-label={language === 'zh' ? '关闭提示' : 'Dismiss'}><Icon name="close" /></button>
       </div>}
 
       <div className="page-content">

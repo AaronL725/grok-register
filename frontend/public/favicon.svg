@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0c1220"/>
-  <path d="M17 20h31M17 32h23M17 44h31" fill="none" stroke="#60a5fa" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <defs><linearGradient id="glass" x2="1" y2="1"><stop stop-color="#6c9cff"/><stop offset="1" stop-color="#365dcc"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#glass)"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="#fff" stroke-opacity=".25"/>
+  <path d="M29 25a9 9 0 1 0 0 14v-8h-8 M36 43V21h8a6 6 0 0 1 0 12h-8m8 0 8 10" stroke="#fff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="54" cy="45" r="2" fill="#dceaff"/>
 </svg>

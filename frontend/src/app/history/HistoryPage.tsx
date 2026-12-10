@@ -289,8 +289,8 @@ export function HistoryPage({ language, onNotice }: {
         </button>
       </div>
       <div className="history-tabs">
-        <button className={tab === 'registration' ? 'active' : ''} type="button" onClick={() => { if (tab !== 'registration') changeTab('registration') }}>{t(language, 'registration')}</button>
-        <button className={tab === 'reauth' ? 'active' : ''} type="button" onClick={() => { if (tab !== 'reauth') changeTab('reauth') }}>{t(language, 'reauth')}</button>
+        <button className={tab === 'registration' ? 'active' : ''} aria-pressed={tab === 'registration'} type="button" onClick={() => { if (tab !== 'registration') changeTab('registration') }}>{t(language, 'registration')}</button>
+        <button className={tab === 'reauth' ? 'active' : ''} aria-pressed={tab === 'reauth'} type="button" onClick={() => { if (tab !== 'reauth') changeTab('reauth') }}>{t(language, 'reauth')}</button>
       </div>
       {loading ? <p className="empty-state">{t(language, 'loading')}</p> : tab === 'registration' ? (
         runs.length ? <div className="table-wrap">
@@ -331,7 +331,7 @@ export function HistoryPage({ language, onNotice }: {
 
     {selectedRun && <section className="surface">
       <div className="surface-heading">
-        <div><h2>Registration run #{selectedRun.id}</h2><p>{date(selectedRun.started_at, language)} · {selectedRun.status} · {t(language, 'attempts')}: {attemptTotal}</p></div>
+        <div><h2>{language === 'zh' ? '注册批次' : 'Registration run'} #{selectedRun.id}</h2><p>{date(selectedRun.started_at, language)} · {selectedRun.status} · {t(language, 'attempts')}: {attemptTotal}</p></div>
         <button className="button button-quiet" type="button" onClick={() => { setSelectedRun(null); attemptRequestVersion.current += 1 }}>{t(language, 'close')} ×</button>
       </div>
       {selectedRun.error_message && <p className="attempt-error">{selectedRun.error_message}</p>}
@@ -353,7 +353,7 @@ export function HistoryPage({ language, onNotice }: {
 
     {selectedJob && <section className="surface">
       <div className="surface-heading">
-        <div><h2>Reauthentication job #{selectedJob.id}</h2><p>{date(selectedJob.started_at, language)} · {statusText(selectedJob.status, language)}</p></div>
+        <div><h2>{language === 'zh' ? '重新登录任务' : 'Reauthentication job'} #{selectedJob.id}</h2><p>{date(selectedJob.started_at, language)} · {statusText(selectedJob.status, language)}</p></div>
         <button className="button button-quiet" type="button" onClick={() => {
           setSelectedJob(null)
           jobRequestVersion.current += 1

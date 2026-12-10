@@ -4,6 +4,7 @@ import {
   type AccountDetail, type AccountListItem, type ReauthStatus,
 } from '../../lib/api'
 import { type Language } from '../configFields'
+import { SearchField } from '../ui'
 
 type Notice = { text: string; error?: boolean }
 type AccountStats = { total: number; by_registration_status: Record<string, number>; by_authorization_status: Record<string, number>; database_id: string }
@@ -145,7 +146,7 @@ function AccountDetailPanel({ account, language, onClose, databaseId }: {
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
     } }}>
       <header className="detail-modal-header">
-        <div><span className="eyebrow">ACCOUNT / #{account.id}</span><h2 id="account-detail-title">{account.email}</h2></div>
+        <div><span className="eyebrow">{language === 'zh' ? '账号' : 'Account'} / #{account.id}</span><h2 id="account-detail-title">{account.email}</h2></div>
         <button className="button button-quiet" type="button" onClick={onClose}>{label(language, 'close')} ×</button>
       </header>
       <div className="detail-status-grid">
@@ -426,7 +427,7 @@ export function AccountsPage({ language, busy, onNotice }: {
         <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => void refreshAccounts()}>{label(language, 'refresh')}</button>
       </div>
       <form className="account-filters" onSubmit={event => { event.preventDefault(); setSearch(searchDraft); setOffset(0); setSelected(new Set()) }}>
-        <label className="search-box"><span>⌕</span><input value={searchDraft} onChange={event => setSearchDraft(event.target.value)} placeholder={label(language, 'searchPlaceholder')} /></label>
+        <SearchField value={searchDraft} onChange={setSearchDraft} label={label(language, 'searchPlaceholder')} />
         <button className="button button-primary" type="submit">{label(language, 'apply')}</button>
         <button className="button button-quiet" type="button" onClick={() => {
           setSearchDraft(''); setSearch(''); setFilters(emptyFilters); setOffset(0); setSelected(new Set())
@@ -448,10 +449,10 @@ export function AccountsPage({ language, busy, onNotice }: {
           </label>)}
           <label className="config-field"><span className="field-label">{label(language, 'run')}</span>
             <input type="number" min="1" step="1" value={filters.registration_run_id} onChange={event => updateFilter('registration_run_id', event.target.value)} /></label>
-          <label className="config-field"><span className="field-label">{label(language, 'from')}</span>
+          <div className="date-range"><label className="config-field"><span className="field-label">{label(language, 'from')}</span>
             <input type="date" value={filters.date_from} onChange={event => updateFilter('date_from', event.target.value)} /></label>
           <label className="config-field"><span className="field-label">{label(language, 'to')}</span>
-            <input type="date" value={filters.date_to} onChange={event => updateFilter('date_to', event.target.value)} /></label>
+            <input type="date" value={filters.date_to} onChange={event => updateFilter('date_to', event.target.value)} /></label></div>
         </div>
       </form>
       <div className="account-toolbar">
@@ -469,7 +470,7 @@ export function AccountsPage({ language, busy, onNotice }: {
           <th>{label(language, 'authorization')}</th><th>{label(language, 'cpa')}</th><th>{label(language, 'local')} / {label(language, 'remote')}</th>
           <th>{label(language, 'created')}</th><th />
         </tr></thead><tbody>{items.map(account => <tr key={account.id}>
-          <td><input type="checkbox" checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} /></td>
+          <td><input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} /></td>
           <td><strong>#{account.id} · {account.email}</strong></td>
           <td>{account.email_provider || '—'}</td>
           <td><StatePill value={account.registration_status} language={language} /></td>
