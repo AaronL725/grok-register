@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8')
-const readApp = async () => (await Promise.all(['App.tsx', 'workspaceCopy.ts', 'WorkspaceViews.tsx', 'WorkspacePanels.tsx'].map(path => read('../src/app/' + path)))).join('\n')
+const readApp = async () => (await Promise.all(['App.tsx', 'SettingsPage.tsx', 'workspaceCopy.ts', 'WorkspaceViews.tsx', 'WorkspacePanels.tsx'].map(path => read('../src/app/' + path)))).join('\n')
 
 test('React entrypoint loads the app and shared stylesheet', async () => {
   const entry = await read('../src/main.tsx')
