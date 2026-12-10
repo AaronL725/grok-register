@@ -596,21 +596,21 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
       </div>}
 
       <div className="page-content">
-        {page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={navigate} />}
-        {page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
+        {active && page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={navigate} />}
+        {active && page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}
           onDiscard={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }}
           onReload={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }} />}
-        {page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} readError={proxyReadError} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
-        {page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button>{mailboxRecovery && <button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox(mailboxRecovery); setMailboxDirty(true); setMailboxError(''); setMailboxRecovery(null) }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button>}</section>}
-        {page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
+        {active && page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} readError={proxyReadError} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
+        {active && page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button>{mailboxRecovery && <button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox(mailboxRecovery); setMailboxDirty(true); setMailboxError(''); setMailboxRecovery(null) }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button>}</section>}
+        {active && page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}
           onDataChange={value => { setMailbox(previous => previous ? { ...previous, data: value } : previous); setMailboxTest(null); setMailboxDirty(true) }}
           onPathChange={value => { setMailbox(previous => previous ? { ...previous, path: value } : previous); setMailboxTest(null); setMailboxDirty(true) }} />}
-        {page === 'console' && <ConsolePage logs={logs} language={language} onClear={() => void clearLogs()} onCopy={copyLogs} />}
-        {page === 'accounts' && <AccountsPage language={language} busy={isBusy || saving} onNotice={notify} />}
-        {page === 'history' && <HistoryPage language={language} onNotice={notify} />}
+        {active && page === 'console' && <ConsolePage logs={logs} language={language} onClear={() => void clearLogs()} onCopy={copyLogs} />}
+        {active && page === 'accounts' && <AccountsPage language={language} busy={isBusy || saving} onNotice={notify} />}
+        {active && page === 'history' && <HistoryPage language={language} onNotice={notify} />}
       </div>
 
       <footer className="page-footer"><span>{t(language, 'localOnly')}</span><span>{statusText}{status.error ? ' · ' + status.error : ''}</span></footer>

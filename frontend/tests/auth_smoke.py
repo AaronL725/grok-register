@@ -117,6 +117,15 @@ def check_auth_ui(tab):
                 raise
 
         show_console(1)
+        tab.run_js("""
+            document.querySelectorAll('.side-nav button')[1].click();
+            const input = document.querySelector('.config-section input[type=number]');
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            set.call(input, '37');
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+        """)
+        wait(tab, "return document.querySelector('.config-save-bar .dirty-count')?.textContent?.trim()", "Settings draft was not marked as unsaved")
+        show_console(1)
         tab.run_js("window.authFixture.holdStatus = true")
         wait(tab, "return !!window.authFixture.releaseStatus", "Did not capture pending status request")
         tab.run_js("window.authFixture.expired = true")
@@ -126,7 +135,11 @@ def check_auth_ui(tab):
         tab.run_js("window.authFixture.releaseStatus()")
         show_console(2)
         assert tab.run_js("return !document.querySelector('.terminal').textContent.includes('fixture-session-1')")
-        tab.run_js("document.querySelector('.logout-button').click()")
+        tab.run_js("document.querySelectorAll('.side-nav button')[1].click()")
+        wait(tab, "return document.querySelector('.config-section input[type=number]')?.value === '37'",
+             "Unsaved settings draft was lost after session expiry")
+        show_console(2)
+        tab.run_js("window.confirm = () => true; document.querySelector('.logout-button').click()")
         wait(tab, "return !!document.querySelector('.login-form') && !document.querySelector('.app-shell')",
              "Logout did not unmount workspace")
         login("fixture-password")
