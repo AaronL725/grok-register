@@ -124,10 +124,10 @@ def check_webui(tab):
     tab.run_js("document.querySelector('.history-table tbody button').click()")
     wait(tab, "return document.querySelector('.page-content')?.textContent.includes('Registration run #1')",
          "History details did not open")
-    tab.run_js("window.uiFixture.runStatus = 'completed'; document.querySelector('.page-content .surface-heading button').click()")
+    tab.run_js("window.uiFixture.runStatus = 'completed'; document.querySelector('.history-table').closest('.page-stack').querySelector('.surface-heading button').click()")
     wait(tab, "return Array.from(document.querySelectorAll('.surface-heading p')).some(p => p.textContent.includes('completed'))",
          "History refresh left the detail stale")
-    tab.run_js("window.uiFixture.database = 'second-db'; document.querySelector('.page-content .surface-heading button').click()")
+    tab.run_js("window.uiFixture.database = 'second-db'; document.querySelector('.history-table').closest('.page-stack').querySelector('.surface-heading button').click()")
     wait(tab, "return !document.querySelector('.page-content').textContent.includes('Registration run #1')",
          "Cross-database history detail remained open")
     tab.run_js("window.uiFixture.mailboxError = false")

@@ -128,8 +128,8 @@ def check_browser(browser_type):
                         expect(page.locator(".page-heading h1")).to_be_visible()
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (browser_type.name, width, scheme, language, i)
                         if i in (4, 5):
-                            expect(page.locator(".search-box svg")).to_be_visible()
-                            assert page.locator(".search-box input").get_attribute("aria-label")
+                            expect(page.locator(".search-box svg:visible")).to_be_visible()
+                            assert page.locator(".search-box input:visible").get_attribute("aria-label")
                         if i == 1:
                             expect(page.locator(".config-save-bar .validation-summary")).to_have_count(0)
                         if i == 5:
