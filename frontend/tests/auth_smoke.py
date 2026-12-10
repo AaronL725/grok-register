@@ -117,8 +117,9 @@ def check_auth_ui(tab):
                 raise
 
         show_console(1)
+        tab.run_js("document.querySelectorAll('.side-nav button')[1].click()")
+        wait(tab, "return !!document.querySelector('.config-section input[type=number]')", "Settings controls did not render")
         tab.run_js("""
-            document.querySelectorAll('.side-nav button')[1].click();
             const input = document.querySelector('.config-section input[type=number]');
             const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
             set.call(input, '37');
