@@ -41,3 +41,9 @@ npm run dev
 Vite serves the frontend at http://127.0.0.1:5173 and proxies API requests to http://127.0.0.1:8092.
 
 The React frontend provides configuration, registration control, dependency checks, proxy pool and Outlook mailbox workflows, alongside account management, reauthentication and job history. The Python GUI and CLI remain available.
+
+## Visual system
+
+The WebUI uses a native CSS material system inspired by [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs/layout): opaque content panels, tinted translucent interactive surfaces, a restrained accent, and consistent spacing. Light and dark colors follow the system appearance. Native controls retain their existing handlers, focus, semantics and disabled states. Reduced-motion users receive static feedback; browsers without backdrop filters use opaque surfaces. No WebGL renderer or new dependencies are required.
+
+The existing browser smoke exercises all seven pages and writes real Chromium desktop/mobile screenshots for both appearances to the CI visual-review artifact. Screenshots use disposable local data and synthetic fixtures; no real task is started for visual review.
