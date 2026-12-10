@@ -1,8 +1,20 @@
 export type ApiError = Error & { status?: number }
 
 export const AUTH_REQUIRED_EVENT = 'grok-register-auth-required'
+let sessionGeneration = 0
+
+export function advanceSessionGeneration() {
+  sessionGeneration += 1
+}
+
+function notifySessionRequired(response: Response, generation: number) {
+  if (generation === sessionGeneration && response.status === 401 && response.headers.get('WWW-Authenticate') === 'Session') {
+    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+  }
+}
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const generation = sessionGeneration
   const response = await fetch(path, {
     ...init,
     cache: 'no-store',
@@ -13,9 +25,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   })
 
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/api/auth/')) {
-      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
-    }
+    if (!path.startsWith('/api/auth/')) notifySessionRequired(response, generation)
     let detail = response.statusText || 'Request failed'
     try {
       const data = await response.json() as { detail?: string }
@@ -63,6 +73,7 @@ export function logout(): Promise<AuthStatus> {
 }
 
 export async function postText(path: string, payload: unknown): Promise<string> {
+  const generation = sessionGeneration
   const response = await fetch(path, {
     method: 'POST',
     cache: 'no-store',
@@ -70,9 +81,7 @@ export async function postText(path: string, payload: unknown): Promise<string> 
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/api/auth/')) {
-      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
-    }
+    if (!path.startsWith('/api/auth/')) notifySessionRequired(response, generation)
     let detail = response.statusText || 'Request failed'
     try {
       const data = await response.json() as { detail?: string }
