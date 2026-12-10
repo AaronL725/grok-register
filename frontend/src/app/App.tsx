@@ -275,6 +275,9 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
       if (version !== mailboxRequestVersion.current) return
       setMailboxRecovery(null)
       if (data.load_error) {
+        setMailbox(null)
+        setMailboxDirty(false)
+        setMailboxTest(null)
         setMailboxRecovery(data)
         setMailboxError(data.load_error)
         return
@@ -284,6 +287,9 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
       setMailboxTest(null)
     } catch (error) {
       if (version !== mailboxRequestVersion.current) return
+      setMailbox(null)
+      setMailboxDirty(false)
+      setMailboxTest(null)
       setMailboxError(errorMessage(error))
       throw error
     }
