@@ -108,7 +108,7 @@ test('settings remain locked until config loads and can retry a failed load', as
 
 test('mailbox drafts survive navigation until the user explicitly reloads', async () => {
   const app = await read('../src/app/App.tsx')
-  assert.ok(app.includes("if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
+  assert.ok(app.includes("if (!auth?.authenticated || page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
   assert.ok(app.includes("onReload={() => void mailboxAction('reload')}"))
 })
 
@@ -287,4 +287,20 @@ test('account view supports local date boundaries, database summary and native m
   assert.ok(accounts.includes('element.showModal()'))
   assert.ok(accounts.includes('onCancel='))
   assert.ok(accounts.includes('disabled={loading || !items.length}'))
+})
+
+test('WebUI supports optional session login and logout', async () => {
+  const app = await read('../src/app/App.tsx')
+  const login = await read('../src/app/LoginPage.tsx')
+  const api = await read('../src/lib/api.ts')
+
+  for (const endpoint of ['/api/auth/status', '/api/auth/login', '/api/auth/logout']) {
+    assert.ok(api.includes(endpoint), 'missing auth endpoint: ' + endpoint)
+  }
+  assert.ok(app.includes('LoginPage'))
+  assert.ok(app.includes('auth?.authenticated'))
+  assert.ok(app.includes("t(language, 'logout')"))
+  assert.ok(login.includes('autoComplete="username"'))
+  assert.ok(login.includes('autoComplete="current-password"'))
+  assert.ok(login.includes('aria-live="polite"'))
 })

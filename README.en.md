@@ -254,6 +254,8 @@ See the [Docker deployment guide](docs/docker.en.md) for details, backups, and o
 
 See [Quick Start](#quick-start) for launch commands. The WebUI listens on `127.0.0.1:8092` by default and uses a React 19 + TypeScript frontend with a local FastAPI API. It provides bilingual configuration, start/stop controls, batch statistics, real-time logs, proxy-pool node status, subscription parsing statistics, reload, and manual testing. Build `frontend/dist` using the Quick Start commands before using the local WebUI. If it has not been built, the WebUI displays build instructions while backend APIs remain available. The Docker image already includes the compiled frontend.
 
+For controlled remote access, enable single-admin login with `GROK_REGISTER_AUTH_PASSWORD`, `GROK_REGISTER_SESSION_SECRET`, and `GROK_REGISTER_ALLOWED_HOSTS`. Leaving the password unset preserves the existing local no-auth mode. See [WebUI authentication](docs/webui-auth.en.md) for reverse-proxy, session, and CSRF requirements.
+
 ### GUI
 
 See [Quick Start](#quick-start) for the launch command. The GUI lets you configure the main email, proxy, proxy-pool, multi-worker, and registration settings, then click "Start Registration".
