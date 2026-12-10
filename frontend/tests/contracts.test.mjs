@@ -174,7 +174,7 @@ test('dashboard reflects current health and complete proxy source diagnostics', 
 test('overview sponsor uses the bundled image, referral link and natural aspect ratio', async () => {
   const app = await read('../src/app/App.tsx')
   const overview = app.slice(app.indexOf('function OverviewPage'), app.indexOf('function ProxyPage'))
-  assert.match(overview, /className="hero-panel"[\s\S]*className="sponsor-banner"[\s\S]*className="metric-grid"/)
+  assert.match(overview, /className="hero-panel"[\s\S]*className="metric-grid"[\s\S]*className="sponsor-banner"/)
   assert.ok(overview.includes('href="https://www.adspower.net/share/ZD0o6F"'))
   assert.ok(overview.includes('target="_blank" rel="sponsored noopener noreferrer"'))
   assert.ok(overview.includes("new URL('../assets/adspower-banner.jpg', import.meta.url).href"))
@@ -307,4 +307,13 @@ test('WebUI supports optional session login and logout', async () => {
   assert.ok(login.includes('autoComplete="username"'))
   assert.ok(login.includes('autoComplete="current-password"'))
   assert.ok(login.includes('aria-live="polite"'))
+})
+
+test('visual system preserves accessible fallbacks and adaptive appearance', async () => {
+  const css = await read('../src/styles.css')
+  assert.match(css, /prefers-color-scheme: dark/)
+  assert.match(css, /prefers-reduced-motion: reduce/)
+  assert.match(css, /:focus-visible/)
+  assert.match(css, /@supports not \(backdrop-filter: blur\(1px\)\)/)
+  assert.match(css, /\.sponsor-banner\s*\{[^}]*max-width: 720px/)
 })
