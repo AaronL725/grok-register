@@ -185,6 +185,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   const [statusConnected, setStatusConnected] = useState<boolean | null>(null)
   const [logsConnected, setLogsConnected] = useState<boolean | null>(null)
   const pollingStatus = useRef(false)
+  const sessionRequestVersion = useRef(0)
   const logInstance = useRef('')
   const lastSeq = useRef(0)
   const serverLatest = useRef(0)
@@ -196,8 +197,10 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   const refreshStatus = useCallback(async () => {
     if (pollingStatus.current) return
     pollingStatus.current = true
+    const requestVersion = sessionRequestVersion.current
     try {
       const data = await api<StatusResponse>('/api/status')
+      if (requestVersion !== sessionRequestVersion.current) return
       setStatusConnected(true)
       setStatus({
         running: data.running, target: data.target, success: data.success, fail: data.fail,
@@ -206,7 +209,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
         started_at: data.started_at, finished_at: data.finished_at, accounts_file: data.accounts_file,
       })
     } catch {
-      setStatusConnected(false)
+      if (requestVersion === sessionRequestVersion.current) setStatusConnected(false)
     } finally {
       pollingStatus.current = false
     }
@@ -296,7 +299,17 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   }, [])
 
   useEffect(() => {
-    if (!active) { setStatusConnected(false); setLogsConnected(false); return }
+    if (!active) {
+      ++sessionRequestVersion.current
+      ++logRequestVersion.current
+      logInstance.current = ''
+      lastSeq.current = 0
+      serverLatest.current = 0
+      setLogs([])
+      setStatusConnected(false)
+      setLogsConnected(false)
+      return
+    }
     if (!configLoaded || (!dirty.size && !mailboxDirty)) {
       void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true }))
     }

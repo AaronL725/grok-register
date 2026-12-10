@@ -105,8 +105,16 @@ def check_auth_ui(tab):
 
         def show_console(number):
             tab.run_js("document.querySelectorAll('.side-nav button')[4].click()")
-            wait(tab, f"return document.querySelector('.terminal')?.textContent.includes('fixture-session-{number}')",
-                 "Current session log was not loaded")
+            try:
+                wait(tab, f"return document.querySelector('.terminal')?.textContent.includes('fixture-session-{number}')",
+                     "Current session log was not loaded")
+            except AssertionError:
+                print("AUTH_TRACE", tab.run_js("""
+                    return JSON.stringify({hash: location.hash, page: document.querySelector('.page-heading h1')?.textContent,
+                        terminal: document.querySelector('.terminal')?.textContent?.slice(0, 500),
+                        state: window.authFixture, notice: document.querySelector('.notice-bar')?.textContent});
+                """), flush=True)
+                raise
 
         show_console(1)
         tab.run_js("window.authFixture.holdStatus = true")
