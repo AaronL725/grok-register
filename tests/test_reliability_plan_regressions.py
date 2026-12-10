@@ -58,7 +58,8 @@ def test_preflight_source_contains_usable_semantics():
 def test_web_ui_renders_uncertain():
     source = pathlib.Path("frontend/src/app/App.tsx").read_text(encoding="utf-8")
     assert "uncertain: data.uncertain" in source
-    assert "<Metric label={t(language, 'uncertain')} value={status.uncertain}" in source
+    overview = pathlib.Path("frontend/src/app/WorkspaceViews.tsx").read_text(encoding="utf-8")
+    assert "<Metric label={t(language, 'uncertain')} value={status.uncertain}" in overview
 
 
 def test_all_modes_use_stage_aware_batch_engine():

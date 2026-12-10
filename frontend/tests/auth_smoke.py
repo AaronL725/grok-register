@@ -5,6 +5,7 @@ import time
 from DrissionPage.errors import ContextLostError
 
 from webui_smoke import wait
+from visual_smoke import capture
 
 
 def wait_after_navigation(tab, script, description):
@@ -79,6 +80,9 @@ def check_auth_ui(tab):
                         deviceScaleFactor=1, mobile=False)
             wait(tab, f"return innerWidth === {width}", "Viewport did not change")
             assert tab.run_js("return document.documentElement.scrollWidth <= innerWidth + 1"), width
+            wait(tab, "const logo = document.querySelector('.brand-symbol'); return logo.complete && logo.naturalWidth > 0", "Login logo missing")
+            if width in (1440, 390):
+                capture(tab, f"login-{width}", preview=width == 390)
 
         def login(password):
             tab.run_js("""
@@ -101,9 +105,27 @@ def check_auth_ui(tab):
 
         def show_console(number):
             tab.run_js("document.querySelectorAll('.side-nav button')[4].click()")
-            wait(tab, f"return document.querySelector('.terminal')?.textContent.includes('fixture-session-{number}')",
-                 "Current session log was not loaded")
+            try:
+                wait(tab, f"return document.querySelector('.terminal')?.textContent.includes('fixture-session-{number}')",
+                     "Current session log was not loaded")
+            except AssertionError:
+                print("AUTH_TRACE", tab.run_js("""
+                    return JSON.stringify({hash: location.hash, page: document.querySelector('.page-heading h1')?.textContent,
+                        terminal: document.querySelector('.terminal')?.textContent?.slice(0, 500),
+                        state: window.authFixture, notice: document.querySelector('.notice-bar')?.textContent});
+                """), flush=True)
+                raise
 
+        show_console(1)
+        tab.run_js("document.querySelectorAll('.side-nav button')[1].click()")
+        wait(tab, "return !!document.querySelector('.config-section input[type=number]')", "Settings controls did not render")
+        tab.run_js("""
+            const input = document.querySelector('.config-section input[type=number]');
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            set.call(input, '37');
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+        """)
+        wait(tab, "return document.querySelector('.config-save-bar .dirty-count')?.textContent?.trim()", "Settings draft was not marked as unsaved")
         show_console(1)
         tab.run_js("window.authFixture.holdStatus = true")
         wait(tab, "return !!window.authFixture.releaseStatus", "Did not capture pending status request")
@@ -114,7 +136,11 @@ def check_auth_ui(tab):
         tab.run_js("window.authFixture.releaseStatus()")
         show_console(2)
         assert tab.run_js("return !document.querySelector('.terminal').textContent.includes('fixture-session-1')")
-        tab.run_js("document.querySelector('.logout-button').click()")
+        tab.run_js("document.querySelectorAll('.side-nav button')[1].click()")
+        wait(tab, "return document.querySelector('.config-section input[type=number]')?.value === '37'",
+             "Unsaved settings draft was lost after session expiry")
+        show_console(2)
+        tab.run_js("window.confirm = () => true; document.querySelector('.logout-button').click()")
         wait(tab, "return !!document.querySelector('.login-form') && !document.querySelector('.app-shell')",
              "Logout did not unmount workspace")
         login("fixture-password")

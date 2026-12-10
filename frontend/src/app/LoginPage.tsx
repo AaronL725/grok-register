@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
 
 import type { Language } from './configFields'
+import { BrandSymbol, ThemePicker, useAppearance } from './ui'
 
-export function LoginPage({ language, onLanguageChange, onSubmit, busy, error }: {
+export function LoginPage({ language, onLanguageChange, onSubmit, busy, error, appearance }: {
+  appearance: ReturnType<typeof useAppearance>
   language: Language
   onLanguageChange: (language: Language) => void
   onSubmit: (username: string, password: string) => void
@@ -23,15 +25,16 @@ export function LoginPage({ language, onLanguageChange, onSubmit, busy, error }:
     <section className="login-card">
       <div className="login-heading">
         <div className="brand-lockup login-brand">
-          <div className="brand-symbol">GR<span>.</span></div>
+          <BrandSymbol />
           <div><strong>GROK REGISTER</strong><small>{zh ? '安全控制台' : 'Secure control plane'}</small></div>
         </div>
         <div className="language-switch" aria-label={zh ? '语言' : 'Language'}>
-          <button type="button" className={language === 'zh' ? 'active' : ''} onClick={() => onLanguageChange('zh')}>中</button>
-          <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => onLanguageChange('en')}>EN</button>
+          <button type="button" aria-pressed={language === 'zh'} aria-label="中文" className={language === 'zh' ? 'active' : ''} onClick={() => onLanguageChange('zh')}>中</button>
+          <button type="button" aria-pressed={language === 'en'} aria-label="English" className={language === 'en' ? 'active' : ''} onClick={() => onLanguageChange('en')}>EN</button>
         </div>
       </div>
-      <span className="eyebrow">SECURE WORKSPACE / 01</span>
+      <div className="login-appearance"><ThemePicker language={language} {...appearance} /></div>
+      <span className="eyebrow">{zh ? '安全工作区' : 'Secure workspace'}</span>
       <h1>{zh ? '登录控制台' : 'Sign in to workspace'}</h1>
       <p className="login-description">
         {zh

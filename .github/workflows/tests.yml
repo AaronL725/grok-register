@@ -83,6 +83,26 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Cross-browser local UI checks (Firefox and WebKit)
+        working-directory: frontend
+        run: |
+          python3 -m venv "$RUNNER_TEMP/webui-browser"
+          "$RUNNER_TEMP/webui-browser/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/webui-browser/bin/python" -m playwright install --with-deps firefox webkit
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/webui-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          "$RUNNER_TEMP/webui-browser/bin/python" tests/cross_browser_smoke.py
+
+      - name: Upload cross-browser visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webui-cross-browser-review
+          path: frontend/webui-cross-browser/
+          if-no-files-found: warn
+          retention-days: 14
+
   docker:
     name: Docker AMD64 smoke test
     runs-on: ubuntu-24.04
@@ -131,6 +151,8 @@ jobs:
         run: |
           project="grok-register-ci"
           cleanup() {
+            mkdir -p webui-screenshots
+            docker compose --project-name "$project" cp app:/tmp/webui-screenshots/. webui-screenshots/ >/dev/null 2>&1 || true
             docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
@@ -160,6 +182,8 @@ jobs:
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/grok-register.sqlite3
           docker compose --project-name "$project" exec --no-TTY app test -d /app/data/outputs
           docker compose --project-name "$project" exec --no-TTY app python frontend/tests/sponsor_smoke.py
+          mkdir -p webui-screenshots
+          docker compose --project-name "$project" cp app:/tmp/webui-screenshots/. webui-screenshots/
 
           # Exercise the documented offline backup procedure on disposable CI volumes.
           backup="$(mktemp -d)"
@@ -179,6 +203,21 @@ jobs:
           docker compose --project-name "$project" up --detach --no-build
           docker compose --project-name "$project" exec --no-TTY app test -f /app/config/.ci-volume-marker
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/.ci-volume-marker
+
+      - name: Compare reference visual snapshots
+        run: |
+          python3 -m venv "$RUNNER_TEMP/webui-diff"
+          "$RUNNER_TEMP/webui-diff/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/webui-diff/bin/python" frontend/tests/visual_compare.py webui-screenshots
+
+      - name: Upload WebUI visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webui-visual-review
+          path: webui-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Smoke test optional CLI-ready WebUI via trusted localhost
         env:
