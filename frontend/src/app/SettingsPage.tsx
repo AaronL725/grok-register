@@ -56,9 +56,11 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
   const needle = query.trim().toLocaleLowerCase()
   const filteredGroups = configGroups.map(group => ({
     ...group,
-    fields: needle ? group.fields.filter(field =>
-      [field.zh, field.en, field.helpZh || '', field.helpEn || '', field.key]
-        .some(text => text.toLocaleLowerCase().includes(needle))) : group.fields,
+    fields: needle && ![group.zh, group.en].some(text => text.toLocaleLowerCase().includes(needle))
+      ? group.fields.filter(field =>
+        [field.zh, field.en, field.helpZh || '', field.helpEn || '', field.key]
+          .some(text => text.toLocaleLowerCase().includes(needle)))
+      : group.fields,
   })).filter(group => group.fields.length > 0)
   const [currentCategory, setCurrentCategory] = useState('')
   const [categoryOpen, setCategoryOpen] = useState(false)
