@@ -20,7 +20,19 @@ type Filters = {
   date_to: string
 }
 
-const PAGE_SIZE = 50
+const DESKTOP_PAGE_SIZE = 50
+const MOBILE_PAGE_SIZE = 15
+
+function PageSelection({ selected, total, checked, disabled, onChange, language }: {
+  selected: number; total: number; checked: boolean; disabled: boolean; onChange: () => void; language: Language
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (input.current) input.current.indeterminate = selected > 0 && selected < total }, [selected, total])
+  return <label className="account-select-all">
+    <input ref={input} type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
+    {label(language, 'selectPage')}
+  </label>
+}
 const emptyFilters: Filters = {
   registration_status: '',
   authorization_status: '',
@@ -196,8 +208,8 @@ function AccountDetailPanel({ account, language, onClose, databaseId }: {
   </dialog>
 }
 
-export function AccountsPage({ language, busy, onNotice }: {
-  language: Language; busy: boolean; onNotice: (notice: Notice) => void
+export function AccountsPage({ language, busy, active = true, onNotice }: {
+  language: Language; busy: boolean; active?: boolean; onNotice: (notice: Notice) => void
 }) {
   const [items, setItems] = useState<AccountListItem[]>([])
   const [databaseId, setDatabaseId] = useState('')
@@ -205,6 +217,13 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [stats, setStats] = useState<AccountStats | null>(null)
   const [statsError, setStatsError] = useState(false)
   const [offset, setOffset] = useState(0)
+  const [pageSize, setPageSize] = useState(() => window.matchMedia('(max-width: 700px)').matches ? MOBILE_pageSize : DESKTOP_pageSize)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 700px)')
+    const update = () => { setPageSize(media.matches ? MOBILE_pageSize : DESKTOP_pageSize); setOffset(0) }
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
   const [searchDraft, setSearchDraft] = useState('')
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
@@ -219,6 +238,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [reauth, setReauth] = useState<ReauthStatus>({ running: false, job: null })
   const [reauthBusy, setReauthBusy] = useState(false)
   const currentDatabaseId = useRef('')
+  const statsDatabase = useRef('')
   const accountRequestVersion = useRef(0)
   const detailRequestVersion = useRef(0)
   const reauthRequestVersion = useRef(0)
@@ -228,10 +248,8 @@ export function AccountsPage({ language, busy, onNotice }: {
     const requestVersion = ++accountRequestVersion.current
     setLoading(true)
     setListError('')
-    setStatsError(false)
-    setStats(null)
     try {
-      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
+      const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) })
       if (search) params.set('search', search)
       for (const [key, value] of Object.entries(filters)) {
         if (!value) continue
@@ -255,10 +273,17 @@ export function AccountsPage({ language, busy, onNotice }: {
       }
       setItems(result.items)
       setTotal(result.total)
-      void api<AccountStats>('/api/stats?database_id=' + encodeURIComponent(result.database_id)).then(summary => {
-        if (requestVersion === accountRequestVersion.current) setStats(summary)
-      }).catch(() => { if (requestVersion === accountRequestVersion.current) setStatsError(true) })
-      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE))
+      if (statsDatabase.current !== result.database_id) {
+        statsDatabase.current = result.database_id
+        setStats(null)
+        setStatsError(false)
+        void api<AccountStats>('/api/stats?database_id=' + encodeURIComponent(result.database_id)).then(summary => {
+          if (statsDatabase.current === result.database_id) setStats(summary)
+        }).catch(() => {
+          if (statsDatabase.current === result.database_id) setStatsError(true)
+        })
+      }
+      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / pageSize) * pageSize))
     } catch (error) {
       if (requestVersion === accountRequestVersion.current) {
         setItems([])
@@ -274,7 +299,7 @@ export function AccountsPage({ language, busy, onNotice }: {
     } finally {
       if (requestVersion === accountRequestVersion.current) setLoading(false)
     }
-  }, [filters, offset, onNotice, search])
+  }, [filters, offset, pageSize, search])
 
   const refreshReauth = useCallback(async () => {
     const requestVersion = ++reauthRequestVersion.current
@@ -286,21 +311,24 @@ export function AccountsPage({ language, busy, onNotice }: {
     }
   }, [])
 
-  useEffect(() => { void refreshAccounts() }, [refreshAccounts])
+  useEffect(() => { if (active) void refreshAccounts() }, [active, refreshAccounts])
   useEffect(() => {
-    if (previousBusy.current && !busy) void refreshAccounts()
+    if (active && previousBusy.current && !busy) void refreshAccounts()
     previousBusy.current = busy
   }, [busy, refreshAccounts])
   useEffect(() => {
+    if (!active) return
     void refreshReauth()
     const timer = window.setInterval(() => { void refreshReauth() }, 1500)
     return () => window.clearInterval(timer)
-  }, [refreshReauth])
+  }, [active, refreshReauth])
 
   const accountPath = (path: string) => path + '?database_id=' + encodeURIComponent(databaseId)
   const selectedIds = useMemo(() => Array.from(selected), [selected])
   const currentIds = items.map(item => item.id)
   const allCurrentSelected = currentIds.length > 0 && currentIds.every(id => selected.has(id))
+  const selectedOnPage = currentIds.filter(id => selected.has(id)).length
+  const invalidDateRange = Boolean(draftFilters.date_from && draftFilters.date_to && draftFilters.date_from > draftFilters.date_to)
 
   const updateFilter = (key: keyof Filters, value: string) => {
     setDraftFilters(previous => ({ ...previous, [key]: value }))
@@ -357,6 +385,7 @@ export function AccountsPage({ language, busy, onNotice }: {
       })
       setSelected(new Set())
       onNotice({ text: label(language, 'deleteDone') + ': ' + result.deleted_count })
+      statsDatabase.current = ''
       await refreshAccounts()
     } catch (error) {
       onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
@@ -437,18 +466,20 @@ export function AccountsPage({ language, busy, onNotice }: {
       </div>
       <form className="account-filters" onSubmit={event => {
         event.preventDefault()
+        if (invalidDateRange) return
         if (searchDraft === search && JSON.stringify(draftFilters) === JSON.stringify(filters) && offset === 0) void refreshAccounts()
         else { setSearch(searchDraft); setFilters({ ...draftFilters }); setOffset(0) }
         setSelected(new Set())
       }}>
         <SearchField value={searchDraft} onChange={setSearchDraft} label={label(language, 'searchPlaceholder')} />
-        <button className="button button-primary" type="submit">{label(language, 'apply')}</button>
+        <button className="button button-primary" type="submit" disabled={invalidDateRange}>{label(language, 'apply')}</button>
         <button className="button button-quiet" type="button" onClick={() => {
           setSearchDraft(''); setSearch(''); setFilters({ ...emptyFilters }); setDraftFilters({ ...emptyFilters }); setOffset(0); setSelected(new Set())
         }}>{label(language, 'reset')}</button>
         <button className="button button-quiet advanced-filter-toggle" type="button" aria-expanded={advancedOpen} aria-controls="account-advanced-filters" onClick={() => setAdvancedOpen(open => !open)}>
-          {language === 'zh' ? '高级筛选' : 'Advanced filters'}{Object.values(draftFilters).filter(Boolean).length ? ' · ' + Object.values(draftFilters).filter(Boolean).length : ''}
+          {language === 'zh' ? '高级筛选' : 'Advanced filters'}{Object.values(filters).filter(Boolean).length ? ' · ' + Object.values(filters).filter(Boolean).length : ''}{JSON.stringify(draftFilters) !== JSON.stringify(filters) ? ' *' : ''}
         </button>
+        {invalidDateRange && <p className="validation-error account-date-error" role="alert">{language === 'zh' ? '开始日期不能晚于结束日期' : 'From date must not be after to date'}</p>}
         {advancedOpen && <div id="account-advanced-filters" className="account-filter-grid">
           {([
             ['registration_status', 'registration', ['registered', 'pending_recovery', 'registered_unsaved']],
@@ -473,7 +504,7 @@ export function AccountsPage({ language, busy, onNotice }: {
         </div>}
       </form>
       <div className="account-toolbar">
-        <label className="account-select-all"><input type="checkbox" checked={allCurrentSelected} disabled={loading || !items.length} onChange={toggleCurrentPage} />{label(language, 'selectPage')}</label>
+        <PageSelection selected={selectedOnPage} total={currentIds.length} checked={allCurrentSelected} disabled={loading || !items.length} onChange={toggleCurrentPage} language={language} />
         <span className="muted">{selected.size} {label(language, 'selected')}</span>
         <div className="toolbar-actions">
           <button className="button button-quiet" type="button" disabled={loading || !selected.size || actionBusy} onClick={() => void exportSelected()}>{label(language, 'export')}</button>
@@ -481,14 +512,25 @@ export function AccountsPage({ language, busy, onNotice }: {
           <button className="button button-primary" type="button" disabled={loading || !selected.size || selected.size > 200 || busy || reauth.running || reauthBusy} onClick={() => void startReauth()}>{reauthBusy && !reauth.running ? label(language, 'loading') : label(language, 'reauth')}</button>
         </div>
       </div>
-      {loading ? <p className="empty-state">{label(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{language === 'zh' ? '列表加载失败：' : 'Could not load list: '}{listError}</p> : items.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={label(language, 'title')}>
+      {loading ? <p className="empty-state">{label(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{language === 'zh' ? '列表加载失败：' : 'Could not load list: '}{listError}</p> : items.length ? <>
+        <div className="account-mobile-list">{items.map(account => <article className="account-mobile-card" key={account.id}>
+          <div className="account-mobile-card-head">
+            <input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} />
+            <strong>#{account.id} · {account.email}</strong>
+          </div>
+          <div className="account-mobile-status"><StatePill value={account.registration_status} language={language} /><StatePill value={account.authorization_status} language={language} /></div>
+          <div className="account-mobile-foot"><span>{account.email_provider || '—'} · {formatDate(account.created_at, language)}</span>
+            <button className="button button-small" type="button" disabled={detailLoading} onClick={() => void openDetail(account.id)}>{label(language, 'details')}</button>
+          </div>
+        </article>)}</div>
+        <div className="table-wrap account-desktop-list" tabIndex={0} role="region" aria-label={label(language, 'title')}>
         <table className="data-table account-table"><thead><tr>
           <th scope="col"><span className="sr-only">{language === 'zh' ? '选择' : 'Select'}</span></th><th>{language === 'zh' ? 'ID / 邮箱' : 'ID / Email'}</th><th>{label(language, 'provider')}</th><th>{label(language, 'registration')}</th>
           <th>{label(language, 'authorization')}</th><th>{label(language, 'cpa')}</th><th>{label(language, 'local')} / {label(language, 'remote')}</th>
           <th>{label(language, 'created')}</th><th>{language === 'zh' ? '操作' : 'Actions'}</th>
         </tr></thead><tbody>{items.map(account => <tr key={account.id}>
           <td><input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} /></td>
-          <td><strong>#{account.id} · {account.email}</strong></td>
+          <td><strong title={account.email}>#{account.id} · {account.email}</strong></td>
           <td>{account.email_provider || '—'}</td>
           <td><StatePill value={account.registration_status} language={language} /></td>
           <td><StatePill value={account.authorization_status} language={language} /></td>
@@ -497,15 +539,15 @@ export function AccountsPage({ language, busy, onNotice }: {
           <td>{formatDate(account.created_at, language)}</td>
           <td><button className="button button-small" type="button" disabled={detailLoading} onClick={() => void openDetail(account.id)}>{label(language, 'details')}</button></td>
         </tr>)}</tbody></table>
-      </div> : <p className="empty-state">{label(language, 'noAccounts')}</p>}
-      <div className="pagination">
+      </div></> : <p className="empty-state">{label(language, 'noAccounts')}</p>}
+      {total > 0 && <div className="pagination">
         <span>{label(language, 'total')} {total}</span>
         <div className="toolbar-actions">
-          <button className="button button-quiet" type="button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{label(language, 'previous')}</button>
-          <span>{label(language, 'page')} {Math.min(Math.floor(offset / PAGE_SIZE) + 1, Math.max(1, Math.ceil(total / PAGE_SIZE)))} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
-          <button className="button button-quiet" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>{label(language, 'next')}</button>
+          <button className="button button-quiet" type="button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - pageSize))}>{label(language, 'previous')}</button>
+          <span>{label(language, 'page')} {Math.min(Math.floor(offset / pageSize) + 1, Math.max(1, Math.ceil(total / pageSize)))} / {Math.max(1, Math.ceil(total / pageSize))}</span>
+          <button className="button button-quiet" type="button" disabled={offset + pageSize >= total || loading} onClick={() => setOffset(offset + pageSize)}>{label(language, 'next')}</button>
         </div>
-      </div>
+      </div>}
     </section>
     <section className="surface reauth-panel">
       <div className="surface-heading">
