@@ -81,12 +81,11 @@ def check_visuals(tab):
             {"name": "prefers-color-scheme", "value": scheme},
             {"name": "prefers-reduced-motion", "value": "reduce"},
         ])
-        assert tab.run_js("""
-            const btn = document.querySelector('.global-actions .button');
-            btn.focus();
-            return getComputedStyle(btn).transitionDuration.split(',').every(v => parseFloat(v) === 0)
-                && getComputedStyle(btn).outlineStyle !== 'none';
-        """), "Reduced motion or keyboard focus not applied"
+        wait(tab, "return matchMedia('(prefers-reduced-motion: reduce)').matches && getComputedStyle(document.querySelector('.global-actions .button')).transitionDuration.split(',').every(v => parseFloat(v) === 0)", "Reduced motion not applied")
+        tab.run_js("document.querySelector('.side-nav button').focus()")
+        tab.run_cdp("Input.dispatchKeyEvent", type="keyDown", key="Tab", code="Tab", windowsVirtualKeyCode=9)
+        tab.run_cdp("Input.dispatchKeyEvent", type="keyUp", key="Tab", code="Tab", windowsVirtualKeyCode=9)
+        wait(tab, "return document.activeElement?.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'", "Keyboard focus not visible")
     tab.run_js("document.activeElement?.blur()")
     tab.run_cdp("Emulation.setEmulatedMedia", features=[])
     print("Visual snapshots and adaptive appearance checks passed (28 page captures)", flush=True)
