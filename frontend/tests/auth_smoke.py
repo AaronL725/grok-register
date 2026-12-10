@@ -5,6 +5,7 @@ import time
 from DrissionPage.errors import ContextLostError
 
 from webui_smoke import wait
+from visual_smoke import capture
 
 
 def wait_after_navigation(tab, script, description):
@@ -79,6 +80,8 @@ def check_auth_ui(tab):
                         deviceScaleFactor=1, mobile=False)
             wait(tab, f"return innerWidth === {width}", "Viewport did not change")
             assert tab.run_js("return document.documentElement.scrollWidth <= innerWidth + 1"), width
+            if width in (1440, 390):
+                capture(tab, f"login-{width}", preview=width == 390)
 
         def login(password):
             tab.run_js("""
