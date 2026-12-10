@@ -1,6 +1,7 @@
 """WebUI authentication and public-origin boundary tests."""
 
 import os
+from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
@@ -82,6 +83,23 @@ class AuthSessionTests(AuthEnvironmentMixin, unittest.TestCase):
 
         self.assertIsNone(auth.verify_session(settings, token[:-1] + replacement, now=1001))
 
+    def test_password_or_secret_change_invalidates_session(self):
+        self.enable_auth()
+        settings = auth.load_settings()
+        token = auth.issue_session(settings, now=1000)
+        for changed in (replace(settings, password="new-password"),
+                        replace(settings, session_secret="different-session-secret")):
+            self.assertIsNone(auth.verify_session(changed, token, now=1001))
+
+    def test_sessions_issued_in_same_second_are_distinct(self):
+        self.enable_auth()
+        settings = auth.load_settings()
+        first = auth.issue_session(settings, now=1000)
+        second = auth.issue_session(settings, now=1000)
+        self.assertNotEqual(first, second)
+        self.assertEqual(auth.verify_session(settings, first, now=1001), "admin")
+        self.assertEqual(auth.verify_session(settings, second, now=1001), "admin")
+
     def test_credentials_compare_both_fields(self):
         self.enable_auth()
         settings = auth.load_settings()
@@ -137,8 +155,15 @@ class WebAuthTests(AuthEnvironmentMixin, unittest.TestCase):
             "password": "correct horse battery staple",
         })
 
+        token = client.cookies.get(auth.COOKIE_NAME)
+        other = TestClient(server.app)
+        other.post("/api/auth/login", json={
+            "username": "admin", "password": "correct horse battery staple",
+        })
         self.assertEqual(client.post("/api/auth/logout").status_code, 200)
         self.assertEqual(client.get("/api/status").status_code, 401)
+        self.assertIsNone(auth.verify_session(auth.load_settings(), token))
+        self.assertEqual(other.get("/api/status").status_code, 200)
 
     def test_tampered_cookie_is_rejected(self):
         self.enable_auth()
@@ -158,6 +183,26 @@ class WebAuthTests(AuthEnvironmentMixin, unittest.TestCase):
         self.assertFalse(status.json()["enabled"])
         self.assertTrue(status.json()["authenticated"])
         self.assertEqual(client.get("/api/status").status_code, 200)
+
+    def test_non_local_hosts_require_authentication(self):
+        with patch.dict(os.environ, {"GROK_REGISTER_ALLOWED_HOSTS": "public.example"}):
+            client = TestClient(server.app)
+            self.assertEqual(client.get("/api/auth/status").status_code, 503)
+            self.assertEqual(client.get("/api/status").status_code, 503)
+
+    def test_wildcard_hosts_are_rejected(self):
+        self.enable_auth()
+        with patch.dict(os.environ, {"GROK_REGISTER_ALLOWED_HOSTS": "*"}):
+            self.assertEqual(TestClient(server.app).get("/api/auth/status").status_code, 503)
+
+    def test_invalid_json_returns_bad_request(self):
+        self.enable_auth()
+        response = TestClient(server.app).post("/api/auth/login", content="{")
+        self.assertEqual(response.status_code, 400)
+
+    def test_disabled_logout_remains_authenticated(self):
+        response = TestClient(server.app).post("/api/auth/logout")
+        self.assertTrue(response.json()["authenticated"])
 
     def test_secure_cookie_is_set_behind_https(self):
         self.enable_auth()
