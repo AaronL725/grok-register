@@ -4,6 +4,7 @@ import time
 
 from DrissionPage import Chromium, ChromiumOptions
 from webui_smoke import check_webui
+from auth_smoke import check_auth_ui
 
 
 options = ChromiumOptions()
@@ -52,5 +53,6 @@ try:
         assert result["left"] >= 0 and result["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)
     check_webui(tab)
+    check_auth_ui(tab)
 finally:
     browser.quit()

@@ -26,6 +26,22 @@ http://127.0.0.1:8092
 
 首次启动时，entrypoint 会将 `config.docker.example.json` 复制到持久化配置卷。之后可以直接在 WebUI 的设置页面修改并保存配置。
 
+## 受控远程访问
+
+WebUI 默认没有登录鉴权。需要经反向代理远程访问时，必须同时启用登录鉴权并保留 HTTPS：
+
+```bash
+export GROK_REGISTER_AUTH_USERNAME=admin
+export GROK_REGISTER_AUTH_PASSWORD='replace-with-a-strong-password'
+export GROK_REGISTER_SESSION_SECRET="$(openssl rand -hex 32)"
+export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
+docker compose up -d
+```
+
+不要直接把 `127.0.0.1:8092` 改为公网监听。反向代理应保留 `Host`、设置 `X-Forwarded-Proto: https`，并在代理层增加访问控制和速率限制。完整说明见 [WebUI 登录鉴权](webui-auth.md)。
+
+Compose 默认仅信任 `127.0.0.1` 的转发头。需要其他可信本机代理来源时，可显式配置 `GROK_REGISTER_FORWARDED_ALLOW_IPS`；不要使用 `*`。配置非本机 Host 必须同时启用鉴权。
+
 ## 使用已发布的 GHCR 镜像
 
 如果不想在本机编译镜像，可以直接拉取 GitHub Container Registry 中的版本：

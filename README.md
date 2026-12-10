@@ -254,6 +254,8 @@ Docker 部署仅提供 WebUI，不提供 Tk 桌面 GUI；Chromium 使用 headles
 
 启动命令见[快速开始](#快速开始)。WebUI 默认监听 `127.0.0.1:8092`，使用 React 19 + TypeScript 前端和 FastAPI 本地 API，提供中英双语配置、开始/停止、批次统计、实时日志、代理池节点状态、订阅解析统计、重新加载和手动测试。本地使用前须按快速开始中的命令构建 `frontend/dist`；若未构建，访问 WebUI 时会显示构建提示，后端 API 仍可正常使用。Docker 镜像已包含构建后的前端。
 
+需要受控远程访问时，可设置 `GROK_REGISTER_AUTH_PASSWORD`、`GROK_REGISTER_SESSION_SECRET` 和 `GROK_REGISTER_ALLOWED_HOSTS` 启用单管理员登录。未设置密码时保持现有本机无鉴权模式；配置非本机 Host 必须启用鉴权。反向代理、会话和 CSRF 要求见 [WebUI 登录鉴权](docs/webui-auth.md)。
+
 ### GUI
 
 启动命令见[快速开始](#快速开始)。GUI 可以直接配置主要邮箱、代理、代理池、多线程和注册参数，然后点击“开始注册”。

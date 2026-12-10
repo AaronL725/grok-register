@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  api, post, put,
-  type Config, type ConfigValue, type HealthReport, type LogEntry,
+  AUTH_REQUIRED_EVENT, advanceSessionGeneration, api, getAuthStatus, login as loginRequest, logout as logoutRequest, post, put,
+  type AuthStatus, type Config, type ConfigValue, type HealthReport, type LogEntry,
   type MailboxPool, type MailboxTest, type ProxyNode, type ProxyPreflightResult,
   type ProxySnapshot, type TaskStatus,
 } from '../lib/api'
 import { configGroups, type ConfigField, type Language } from './configFields'
 import { AccountsPage } from './accounts/AccountsPage'
 import { HistoryPage } from './history/HistoryPage'
+import { LoginPage } from './LoginPage'
 
 type Page = 'overview' | 'settings' | 'proxy' | 'mailbox' | 'console' | 'accounts' | 'history'
 type Notice = { text: string; error?: boolean }
@@ -65,6 +66,7 @@ const copy = {
     configHint: '敏感配置以密码形式显示。保存时仅提交发生变化的字段。',
     invalidNumbers: '数值配置必须是范围内的整数，修正后才能保存。',
     healthSummary: '检查摘要', localOnly: 'LOCAL CONTROL PLANE',
+    logout: '退出登录', loginFailed: '登录失败', sessionExpired: '会话已过期，请重新登录', authChecking: '正在验证访问权限…',
   },
   en: {
     product: 'GROK REGISTER', subtitle: 'Local automation workspace',
@@ -107,6 +109,7 @@ const copy = {
     configHint: 'Sensitive settings are masked. Only changed fields are submitted when saving.',
     invalidNumbers: 'Numeric settings must be whole numbers within their allowed ranges.',
     healthSummary: 'Check summary', localOnly: 'LOCAL CONTROL PLANE',
+    logout: 'Sign out', loginFailed: 'Sign-in failed', sessionExpired: 'Session expired. Please sign in again.', authChecking: 'Checking access…',
   },
 } as const
 
@@ -812,6 +815,97 @@ function ConsolePage({ logs, language, onClear, onCopy }: {
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('grok_register_lang') === 'en' ? 'en' : 'zh')
+  const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  useEffect(() => {
+    localStorage.setItem('grok_register_lang', language)
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
+  }, [language])
+
+  useEffect(() => {
+    let active = true
+    let retry: number | undefined
+    const check = async () => {
+      try {
+        const data = await getAuthStatus()
+        if (!active) return
+        advanceSessionGeneration()
+        setAuth(data)
+        setAuthError('')
+      } catch (error) {
+        if (!active) return
+        setAuthError(errorMessage(error))
+        retry = window.setTimeout(check, 2000)
+      }
+    }
+    void check()
+    return () => { active = false; window.clearTimeout(retry) }
+  }, [])
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      advanceSessionGeneration()
+      setAuth(previous => previous ? { ...previous, authenticated: false } : previous)
+      setAuthError(t(language, 'sessionExpired'))
+    }
+    window.addEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
+    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
+  }, [language])
+
+  const signIn = async (username: string, password: string) => {
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      const data = await loginRequest(username, password)
+      advanceSessionGeneration()
+      setAuth(data)
+    } catch (error) {
+      setAuthError(errorMessage(error) || t(language, 'loginFailed'))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  const signOut = async () => {
+    setAuthBusy(true)
+    try {
+      const data = await logoutRequest()
+      advanceSessionGeneration()
+      setAuth(data)
+      setAuthError('')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  if (auth === null) {
+    return <main className="login-shell">
+      <section className="login-card login-loading" aria-live="polite">
+        <div className="brand-symbol">GR<span>.</span></div>
+        <p>{authError ? (language === 'zh' ? '连接异常，正在重试…' : 'Connection unavailable. Retrying…') : t(language, 'authChecking')}</p>
+        {authError && <p className="login-error">{authError}</p>}
+      </section>
+    </main>
+  }
+
+  if (!auth.authenticated) {
+    return <LoginPage
+      language={language}
+      onLanguageChange={setLanguage}
+      onSubmit={(username, password) => void signIn(username, password)}
+      busy={authBusy}
+      error={authError}
+    />
+  }
+
+  return <Workspace auth={auth} language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
+}
+
+function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
+  auth: AuthStatus; language: Language; setLanguage: (language: Language) => void
+  onSignOut: () => Promise<void>; authBusy: boolean
+}) {
   const [page, setPage] = useState<Page>('overview')
   const [config, setConfig] = useState<Config>({})
   const [configLoaded, setConfigLoaded] = useState(false)
@@ -933,11 +1027,6 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem('grok_register_lang', language)
-    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
-  }, [language])
-
-  useEffect(() => {
     void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true }))
     void refreshStatus()
     void refreshLogs()
@@ -967,6 +1056,15 @@ export function App() {
     void refreshMailbox().catch(error => setNotice({ text: errorMessage(error), error: true }))
       .finally(() => setMailboxBusy(false))
   }, [page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
+
+  const signOut = async () => {
+    if ((dirty.size || mailboxDirty) && !window.confirm(language === 'zh' ? '退出登录将丢弃未保存的修改，继续？' : 'Signing out discards unsaved changes. Continue?')) return
+    try {
+      await onSignOut()
+    } catch (error) {
+      setNotice({ text: errorMessage(error), error: true })
+    }
+  }
 
   const isBusy = status.running || Boolean(status.maintenance) || statusConnected !== true
 
@@ -1164,7 +1262,7 @@ export function App() {
           <span className="nav-mark">{pageMeta[key].mark}</span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
         </button>)}
       </nav>
-      <div className="sidebar-bottom"><span className="local-indicator"><i />127.0.0.1 : 8092</span><span className="sidebar-note">{t(language, 'local')}</span></div>
+      <div className="sidebar-bottom"><span className="local-indicator"><i />{auth.enabled ? (auth.username || 'AUTHENTICATED') : '127.0.0.1 : 8092'}</span><span className="sidebar-note">{auth.enabled ? (language === 'zh' ? '已登录会话' : 'AUTHENTICATED SESSION') : t(language, 'local')}</span></div>
     </aside>
 
     <main className="main-area">
@@ -1176,6 +1274,7 @@ export function App() {
             <button type="button" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
             <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           </div>
+          {auth.enabled && <button className="button button-quiet logout-button" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
           <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </header>

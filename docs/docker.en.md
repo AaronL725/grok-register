@@ -26,6 +26,22 @@ http://127.0.0.1:8092
 
 On first start, the entrypoint copies `config.docker.example.json` into the persistent configuration volume. You can then edit and save settings from the WebUI.
 
+## Controlled remote access
+
+The WebUI has no login by default. When exposing it through a reverse proxy, enable authentication and retain HTTPS:
+
+```bash
+export GROK_REGISTER_AUTH_USERNAME=admin
+export GROK_REGISTER_AUTH_PASSWORD='replace-with-a-strong-password'
+export GROK_REGISTER_SESSION_SECRET="$(openssl rand -hex 32)"
+export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
+docker compose up -d
+```
+
+Do not change `127.0.0.1:8092` to a public listener. The reverse proxy should preserve `Host`, set `X-Forwarded-Proto: https`, and add access control and rate limiting. See [WebUI authentication](webui-auth.en.md) for the complete setup.
+
+Compose defaults to trusting forwarded headers from `127.0.0.1` only. An administrator can explicitly configure `GROK_REGISTER_FORWARDED_ALLOW_IPS` for other trusted local proxy sources; do not use `*`. Non-local Hosts require authentication.
+
 ## Use a published GHCR image
 
 To pull a published image instead of building it locally:
