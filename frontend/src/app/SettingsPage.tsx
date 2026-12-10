@@ -45,22 +45,27 @@ function ConfigControl({ field, value, language, disabled, onChange }: {
   </label>
 }
 
-export function SettingsPage({ config, dirty, language, disabled, saving, loading, loaded, onChange, onSave, onDiscard, onReload }: {
+export function SettingsPage({ config, dirty, language, disabled, saving, loading, loaded, query, onQueryChange, onChange, onSave, onDiscard, onReload }: {
   config: Config; dirty: Set<string>; language: Language; disabled: boolean; saving: boolean
+  query: string; onQueryChange: (value: string) => void
   loading: boolean; loaded: boolean
   onChange: (key: string, value: ConfigValue) => void
   onSave: () => void; onDiscard: () => void; onReload: () => void
 }) {
-  const invalidNumbers = invalidNumericFields(config)
-  const [query, setQuery] = useState('')
-  const filteredGroups = configGroups.filter(group => {
-    const needle = query.trim().toLocaleLowerCase()
-    return !needle || [group.zh, group.en, ...group.fields.flatMap(field => [field.zh, field.en])].some(text => text.toLocaleLowerCase().includes(needle))
-  })
+  const invalidNumbers = loaded ? invalidNumericFields(config) : []
+  const needle = query.trim().toLocaleLowerCase()
+  const filteredGroups = configGroups.map(group => ({
+    ...group,
+    fields: needle ? group.fields.filter(field =>
+      [field.zh, field.en, field.helpZh || '', field.helpEn || '', field.key]
+        .some(text => text.toLocaleLowerCase().includes(needle))) : group.fields,
+  })).filter(group => group.fields.length > 0)
+  const [currentCategory, setCurrentCategory] = useState('')
+  const [categoryOpen, setCategoryOpen] = useState(false)
   return <div className="page-stack">
     <div className="section-toolbar config-save-bar">
       <div><span className="eyebrow">{t(language, 'configGroups')}</span><p className="muted">{t(language, 'configHint')}</p>
-        {invalidNumbers.length > 0 && <p className="validation-error">{t(language, 'invalidNumbers')} · {invalidNumbers.map(field => language === 'zh' ? field.zh : field.en).join(', ')}</p>}
+        {invalidNumbers.length > 0 && <span className="validation-summary" role="status">{invalidNumbers.length} {language === 'zh' ? '项设置需要检查' : 'settings need review'}</span>}
       </div>
       <div className="toolbar-actions">
         {!loaded && <button className="button button-quiet" type="button" onClick={onReload} disabled={loading}>{loading ? t(language, 'loading') : t(language, 'reload')}</button>}
@@ -71,10 +76,19 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
     </div>
     <nav className="config-category-nav" aria-label={language === 'zh' ? '设置分类' : 'Settings categories'}>
       <label className="config-category-search"><span className="sr-only">{language === 'zh' ? '搜索配置项目' : 'Search settings'}</span>
-        <input type="search" value={query} placeholder={language === 'zh' ? '搜索配置项目…' : 'Search settings…'} onChange={event => setQuery(event.target.value)} /></label>
-      {configGroups.map(group => <button type="button" key={group.id} className="config-category-link"
-        onClick={() => { setQuery(''); window.requestAnimationFrame(() => document.getElementById('config-group-' + group.id)?.scrollIntoView({ behavior: 'smooth' })) }}>
-        {language === 'zh' ? group.zh : group.en}</button>)}
+        <input type="search" value={query} placeholder={language === 'zh' ? '搜索配置项目…' : 'Search settings…'} onChange={event => onQueryChange(event.target.value)} /></label>
+      <button type="button" className="config-category-toggle" aria-expanded={categoryOpen} onClick={() => setCategoryOpen(open => !open)}>
+        {language === 'zh' ? '配置分类' : 'Categories'} <span aria-hidden="true">{categoryOpen ? '−' : '+'}</span>
+      </button>
+      {categoryOpen && <div className="config-category-links">{configGroups.map(group => <button type="button" key={group.id} className={'config-category-link' + (currentCategory === group.id ? ' is-active' : '')}
+        aria-current={currentCategory === group.id ? 'location' : undefined}
+        onClick={() => {
+          onQueryChange('')
+          setCurrentCategory(group.id)
+          setCategoryOpen(false)
+          window.requestAnimationFrame(() => document.getElementById('config-group-' + group.id)?.scrollIntoView({ behavior: 'smooth' }))
+        }}>
+        {language === 'zh' ? group.zh : group.en}</button>)}</div>}
     </nav>
     {!filteredGroups.length && <p className="empty-state">{language === 'zh' ? '没有匹配的配置项' : 'No matching settings'}</p>}
     {filteredGroups.map(group => <section id={'config-group-' + group.id} className="surface config-section" key={group.id}>
@@ -83,7 +97,12 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
         <span className="field-count">{String(group.fields.length).padStart(2, '0')}</span>
       </div>
       <div className="config-grid">
-        {group.fields.map(field => <ConfigControl key={field.key} field={field} value={config[field.key]} language={language} disabled={disabled} onChange={value => onChange(field.key, value)} />)}
+        {group.fields.map(field => <div key={field.key} className={'config-control-wrap' + (field.wide ? ' is-wide' : '')}>
+          <ConfigControl field={field} value={config[field.key]} language={language} disabled={disabled} onChange={value => onChange(field.key, value)} />
+          {loaded && invalidNumbers.some(invalid => invalid.key === field.key) && <small className="validation-error" role="alert">
+            {language === 'zh' ? '请输入' : 'Enter'} {field.min}–{field.max} {language === 'zh' ? '范围内的整数' : 'as a whole number'}
+          </small>}
+        </div>)}
       </div>
       {group.id === 'adspower' && <AdsPowerDiagnostics
         key={String(config.adspower_enabled) + ':' + String(config.adspower_profile_limit) + ':' + String(config.adspower_account_quota) + ':' + String(dirty.size > 0)}

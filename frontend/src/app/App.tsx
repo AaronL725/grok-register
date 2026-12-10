@@ -146,6 +146,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   }
   const [page, setPage] = useState<Page>(readPage)
   const [navOpen, setNavOpen] = useState(false)
+  const [settingsQuery, setSettingsQuery] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const previousPage = useRef(page)
   const navigate = (next: Page) => {
@@ -159,6 +160,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     return () => window.removeEventListener('hashchange', syncPage)
   }, [])
   const [config, setConfig] = useState<Config>({})
+  const savedConfig = useRef<Config>({})
   const [configLoaded, setConfigLoaded] = useState(false)
   const [configLoading, setConfigLoading] = useState(false)
   const [dirty, setDirty] = useState<Set<string>>(new Set())
@@ -182,6 +184,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   const [healthBusy, setHealthBusy] = useState(false)
   const [proxyBusy, setProxyBusy] = useState(false)
   const [mailboxBusy, setMailboxBusy] = useState(false)
+  const [mailboxOperation, setMailboxOperation] = useState<'reload' | 'save' | 'test' | null>(null)
   const [statusConnected, setStatusConnected] = useState<boolean | null>(null)
   const [logsConnected, setLogsConnected] = useState<boolean | null>(null)
   const pollingStatus = useRef(false)
@@ -246,6 +249,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     try {
       const data = await api<ConfigResponse>('/api/config')
       if (requestVersion !== configRequestVersion.current) return
+      savedConfig.current = data.config
       setConfig(data.config)
       setSavedMailboxPath(String(data.config.outlook_accounts_file ?? ''))
       setDirty(new Set())
@@ -351,13 +355,28 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     }
   }
 
+  useEffect(() => {
+    const warnBeforeLeave = (event: BeforeUnloadEvent) => {
+      if (!dirty.size && !mailboxDirty) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeLeave)
+    return () => window.removeEventListener('beforeunload', warnBeforeLeave)
+  }, [dirty, mailboxDirty])
+
   const isBusy = status.running || Boolean(status.maintenance) || statusConnected !== true
 
   const changeConfig = (key: string, value: ConfigValue) => {
     setHealth(null)
     if (key === 'proxy' || key.startsWith('proxy_')) setProxyPreflight(null)
     setConfig(previous => ({ ...previous, [key]: value }))
-    setDirty(previous => new Set(previous).add(key))
+    setDirty(previous => {
+      const next = new Set(previous)
+      if (Object.is(savedConfig.current[key], value)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
   const saveConfig = async (): Promise<boolean> => {
@@ -385,6 +404,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
       const updates: Config = {}
       for (const key of dirty) updates[key] = config[key]
       const result = await put<ConfigResponse>('/api/config', updates)
+      savedConfig.current = result.config
       setConfig(result.config)
       setSavedMailboxPath(String(result.config.outlook_accounts_file ?? ''))
       setDirty(new Set())
@@ -472,6 +492,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     if (action === 'reload' && mailboxDirty && !window.confirm(language === 'zh' ? '放弃未保存的邮箱池草稿？' : 'Discard the unsaved mailbox draft?')) return
     if (action === 'test') setMailboxTest(null)
     setMailboxBusy(true)
+    setMailboxOperation(action)
     try {
       if (action === 'reload') {
         await refreshMailbox()
@@ -483,6 +504,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
           ...previous, path: result.path, version: result.version, count: result.count, invalid: 0, duplicates: [],
           accounts: result.accounts,
         } : previous)
+        savedConfig.current = { ...savedConfig.current, outlook_accounts_file: result.path }
         setConfig(previous => ({ ...previous, outlook_accounts_file: result.path }))
         setSavedMailboxPath(result.path)
         setDirty(previous => { const next = new Set(previous); next.delete('outlook_accounts_file'); return next })
@@ -500,6 +522,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     } catch (error) {
       setNotice({ text: errorMessage(error), error: true })
     } finally {
+      setMailboxOperation(null)
       setMailboxBusy(false)
       void refreshStatus()
     }
@@ -597,14 +620,14 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
 
       <div className="page-content">
         {active && page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={navigate} />}
-        {active && page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
+        {active && page === 'settings' && <SettingsPage query={settingsQuery} onQueryChange={setSettingsQuery} config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}
           onDiscard={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }}
           onReload={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }} />}
         {active && page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} readError={proxyReadError} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
         {active && page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button>{mailboxRecovery && <button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox(mailboxRecovery); setMailboxDirty(true); setMailboxError(''); setMailboxRecovery(null) }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button>}</section>}
-        {active && page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
+        {active && page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} operation={mailboxOperation} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}
           onDataChange={value => { setMailbox(previous => previous ? { ...previous, data: value } : previous); setMailboxTest(null); setMailboxDirty(true) }}
           onPathChange={value => { setMailbox(previous => previous ? { ...previous, path: value } : previous); setMailboxTest(null); setMailboxDirty(true) }} />}
