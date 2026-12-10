@@ -28,8 +28,8 @@ try:
                 const image = link?.querySelector('img');
                 if (!image?.complete || !image.naturalWidth) return null;
                 const rect = link.getBoundingClientRect();
-                const hero = link.previousElementSibling;
-                const metrics = link.nextElementSibling;
+                const metrics = link.previousElementSibling;
+                const hero = metrics.previousElementSibling;
                 return {
                     viewport: window.innerWidth,
                     href: link.href, target: link.target,
@@ -48,7 +48,7 @@ try:
         assert result["href"] == "https://www.adspower.net/share/ZD0o6F", result
         assert result["target"] == "_blank" and result["positioned"], result
         assert (result["naturalWidth"], result["naturalHeight"]) == (2048, 240), result
-        assert result["width"] > 0 and abs(result["width"] - result["heroWidth"]) < 1, result
+        assert result["width"] > 0 and abs(result["width"] - min(result["heroWidth"], 720)) < 1, result
         assert abs(result["height"] - result["width"] * 240 / 2048) < 1, result
         assert result["left"] >= 0 and result["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)
