@@ -204,6 +204,12 @@ jobs:
           docker compose --project-name "$project" exec --no-TTY app test -f /app/config/.ci-volume-marker
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/.ci-volume-marker
 
+      - name: Compare reference visual snapshots
+        run: |
+          python3 -m venv "$RUNNER_TEMP/webui-diff"
+          "$RUNNER_TEMP/webui-diff/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/webui-diff/bin/python" frontend/tests/visual_compare.py webui-screenshots
+
       - name: Upload WebUI visual review
         if: always()
         uses: actions/upload-artifact@v4
