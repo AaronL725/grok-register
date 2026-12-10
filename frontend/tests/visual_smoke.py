@@ -70,7 +70,7 @@ def check_visuals(tab):
                     assert tab.run_js("return Array.from(document.querySelectorAll('.data-table thead th')).every(el => getComputedStyle(el).position === 'sticky')"), "Scrollable table headers missing"
                 if page in ("accounts", "console"):
                     assert tab.run_js("""
-                        const field = document.querySelector('.search-box');
+                        const field = document.querySelector('.page-content > div:not([hidden]) .search-box');
                         const input = field.querySelector('input');
                         const icon = field.querySelector('svg').getBoundingClientRect();
                         const rect = input.getBoundingClientRect();
