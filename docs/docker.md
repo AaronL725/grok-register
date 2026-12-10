@@ -40,7 +40,7 @@ docker compose up -d
 
 不要直接把 `127.0.0.1:8092` 改为公网监听。反向代理应保留 `Host`、设置 `X-Forwarded-Proto: https`，并在代理层增加访问控制和速率限制。完整说明见 [WebUI 登录鉴权](webui-auth.md)。
 
-Compose 已为容器设置 `FORWARDED_ALLOW_IPS=*`，使 Uvicorn 信任来自本机反向代理的转发头；前提仍是 8092 只绑定 `127.0.0.1`。
+Compose 默认仅信任 `127.0.0.1` 的转发头。需要其他可信本机代理来源时，可显式配置 `GROK_REGISTER_FORWARDED_ALLOW_IPS`；不要使用 `*`。配置非本机 Host 必须同时启用鉴权。
 
 ## 使用已发布的 GHCR 镜像
 
