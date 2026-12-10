@@ -108,7 +108,7 @@ test('settings remain locked until config loads and can retry a failed load', as
 
 test('mailbox drafts survive navigation until the user explicitly reloads', async () => {
   const app = await read('../src/app/App.tsx')
-  assert.ok(app.includes("if (!auth?.authenticated || page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
+  assert.ok(app.includes("if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
   assert.ok(app.includes("onReload={() => void mailboxAction('reload')}"))
 })
 
@@ -298,7 +298,11 @@ test('WebUI supports optional session login and logout', async () => {
     assert.ok(api.includes(endpoint), 'missing auth endpoint: ' + endpoint)
   }
   assert.ok(app.includes('LoginPage'))
-  assert.ok(app.includes('auth?.authenticated'))
+  assert.ok(app.includes('if (!auth.authenticated)'))
+  assert.ok(app.includes('return <Workspace auth={auth}'))
+  assert.ok(app.includes('retry = window.setTimeout(check, 2000)'))
+  assert.ok(api.includes('generation === sessionGeneration'))
+  assert.ok(api.includes("response.headers.get('WWW-Authenticate') === 'Session'"))
   assert.ok(app.includes("t(language, 'logout')"))
   assert.ok(login.includes('autoComplete="username"'))
   assert.ok(login.includes('autoComplete="current-password"'))
