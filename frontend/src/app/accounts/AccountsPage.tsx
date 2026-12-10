@@ -422,14 +422,14 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   return <div className="page-stack">
-    {<section className="surface">
+    <section className="surface">
       <div className="surface-heading"><h2>{language === 'zh' ? '数据库统计（全部记录）' : 'Database summary (all records)'}</h2></div>
       {stats ? <div className="metric-grid account-summary">
         <Metric label={label(language, 'total')} value={stats.total} />
         <Metric label={label(language, 'registered')} value={stats.by_registration_status.registered || 0} />
         <Metric label={label(language, 'authorized')} value={stats.by_authorization_status.authorized || 0} />
       </div> : <p className="empty-state" role="status">{statsError ? (language === 'zh' ? '统计数据暂不可用' : 'Statistics unavailable') : label(language, 'loading')}</p>}
-    </section>}
+    </section>
     <section className="surface">
       <div className="surface-heading">
         <h2>{language === 'zh' ? '记录列表' : 'Saved records'}</h2>

@@ -74,7 +74,7 @@ def check_browser(browser_type):
                             assert page.locator(".sidebar").bounding_box()["height"] <= 80
                         expect(nav.nth(i)).to_have_attribute("aria-current", "page")
                         if i != 0:
-                            expect(page).to_have_url(lambda url: url.endswith("#" + ("overview", "settings", "proxy", "mailbox", "console", "accounts", "history")[i]))
+                            expect(page).to_have_url(BASE + "/#" + ("overview", "settings", "proxy", "mailbox", "console", "accounts", "history")[i])
                         expect(page.locator(".page-heading h1")).to_be_visible()
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (browser_type.name, width, scheme, language, i)
                         if i in (4, 5):
