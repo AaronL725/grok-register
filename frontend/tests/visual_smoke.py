@@ -67,7 +67,7 @@ def check_visuals(tab):
                 if width <= 700:
                     assert tab.run_js("return document.querySelector('.sidebar').getBoundingClientRect().height <= 80"), "Mobile header too tall"
                 if page in ("accounts", "history"):
-                    assert tab.run_js("return !Array.from(document.querySelectorAll('.data-table th, .data-table td')).some(el => getComputedStyle(el).position === 'sticky')"), "Table overlays its own data"
+                    assert tab.run_js("return Array.from(document.querySelectorAll('.data-table thead th')).every(el => getComputedStyle(el).position === 'sticky')"), "Scrollable table headers missing"
                 if page in ("accounts", "console"):
                     assert tab.run_js("""
                         const field = document.querySelector('.search-box');
