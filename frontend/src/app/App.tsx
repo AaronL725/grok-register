@@ -148,6 +148,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
   const [visitedPages, setVisitedPages] = useState<Set<Page>>(() => new Set([readPage()]))
   const [navOpen, setNavOpen] = useState(false)
   const [settingsQuery, setSettingsQuery] = useState('')
+  const [checksOpen, setChecksOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const previousPage = useRef(page)
   const navigate = (next: Page) => {
@@ -155,6 +156,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
     setPage(next)
     setVisitedPages(previous => new Set(previous).add(next))
     setNavOpen(false)
+    setChecksOpen(false)
   }
   useEffect(() => {
     const syncPage = () => {
@@ -605,15 +607,18 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
           </div>
           <ThemePicker language={language} {...appearance} />
           {auth.enabled && <button className="button button-quiet logout-button" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
-          <a className="repo-link" aria-label="GitHub" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer"><span className="repo-link-label">GitHub</span> <Icon name="external" /></a>
+          <a className="repo-link" aria-label="GitHub" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer"><span className="repo-link-label">GitHub</span><span className="repo-link-short" aria-hidden="true">GH</span> <Icon name="external" /></a>
         </div>
       </header>
 
       <div className="page-heading" data-page={page}>
         <div><h1 ref={heading} tabIndex={-1}>{t(language, pageInfo.title)}</h1><p>{t(language, pageInfo.description)}</p></div>
         <div className="global-actions">
-          <button className="button button-quiet" type="button" onClick={() => runHealthCheck(false)} disabled={isBusy || healthBusy || saving}>{healthBusy ? t(language, 'checking') : t(language, 'staticCheck')}</button>
-          <button className="button button-quiet" type="button" onClick={() => runHealthCheck(true)} disabled={isBusy || healthBusy || saving}>{t(language, 'onlineCheck')}</button>
+          <button className="button button-quiet global-checks-toggle" type="button" aria-expanded={checksOpen} aria-controls="workspace-checks" onClick={() => setChecksOpen(open => !open)}>{language === 'zh' ? '检查' : 'Checks'} <span aria-hidden="true">{checksOpen ? '−' : '+'}</span></button>
+          <div id="workspace-checks" className={'global-checks' + (checksOpen ? ' is-open' : '')}>
+            <button className="button button-quiet" type="button" onClick={() => { setChecksOpen(false); void runHealthCheck(false) }} disabled={isBusy || healthBusy || saving}>{healthBusy ? t(language, 'checking') : t(language, 'staticCheck')}</button>
+            <button className="button button-quiet" type="button" onClick={() => { setChecksOpen(false); void runHealthCheck(true) }} disabled={isBusy || healthBusy || saving}>{t(language, 'onlineCheck')}</button>
+          </div>
           {status.running
             ? <button className="button button-danger" type="button" onClick={stopTask} disabled={statusConnected !== true}>{t(language, 'stop')}</button>
             : <button className="button button-primary" type="button" onClick={startTask} disabled={isBusy || saving || healthBusy}>{t(language, 'start')}</button>}

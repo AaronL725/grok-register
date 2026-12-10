@@ -314,7 +314,10 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
 
   useEffect(() => { if (active) void refreshAccounts() }, [active, refreshAccounts])
   useEffect(() => {
-    if (active && previousBusy.current && !busy) void refreshAccounts()
+    if (active && previousBusy.current && !busy) {
+      statsDatabase.current = ''
+      void refreshAccounts()
+    }
     previousBusy.current = busy
   }, [busy, refreshAccounts])
   useEffect(() => {
@@ -463,7 +466,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
     <section className="surface">
       <div className="surface-heading">
         <h2>{language === 'zh' ? '记录列表' : 'Saved records'}</h2>
-        <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => void refreshAccounts()}>{label(language, 'refresh')}</button>
+        <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => { statsDatabase.current = ''; void refreshAccounts() }}>{label(language, 'refresh')}</button>
       </div>
       <form className="account-filters" onSubmit={event => {
         event.preventDefault()

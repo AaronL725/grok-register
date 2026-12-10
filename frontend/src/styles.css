@@ -164,6 +164,8 @@ a { color: inherit; text-decoration: none; }
 .page-heading h1 { margin: 8px 0; color: var(--text); font-size: clamp(27px, 3vw, 38px); font-weight: 650; letter-spacing: -1.4px; line-height: 1.12; }
 .page-heading p, .muted { margin: 0; color: var(--muted); font-size: var(--font-body); line-height: 1.65; }
 .global-actions, .toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.global-checks { display: contents; }
+.global-checks-toggle, .repo-link-short { display: none; }
 .button { min-height: 40px; border: 1px solid var(--glass-border); border-radius: 999px; padding: 9px 15px; color: var(--text); background: var(--glass); box-shadow: var(--rim), var(--shadow-control); font-size: 12px; font-weight: 650; transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s cubic-bezier(.2,.8,.2,1); white-space: nowrap; }
 .button:hover:not(:disabled) { border-color: var(--line); background: var(--panel-raised); box-shadow: var(--rim), var(--shadow); }
 .button-primary { color: #fff; background: var(--primary); border-color: var(--primary); box-shadow: inset 0 1px 1px #ffffff50, 0 4px 12px #315dd52b; }
@@ -362,6 +364,10 @@ a { color: inherit; text-decoration: none; }
   .page-heading { padding: 16px 0; gap: 12px; }
   .page-heading .eyebrow { display: none; }
   .global-actions { width: 100%; }
+  .global-checks-toggle, .repo-link-short { display: inline-flex; }
+  .global-checks { display: none; width: 100%; gap: 8px; }
+  .global-checks.is-open { display: flex; }
+  .global-checks .button { flex: 1 1 auto; }
   .global-actions .button { flex: 1 1 auto; }
   .surface { padding: 16px; }
   .console-surface { padding: 0; }
@@ -376,6 +382,7 @@ a { color: inherit; text-decoration: none; }
   .terminal-line { grid-template-columns: 38px minmax(0,1fr); gap: 6px; }
   .terminal { padding-inline: 9px; }
   .repo-link-label { display: none; }
+  .repo-link-short { font-size: 12px; font-weight: 750; }
   .shortcut-mark .ui-icon { width: 20px; height: 20px; }
   .mailbox-textarea textarea { min-height: 165px; }
   .account-mobile-card-head input { width: 18px; height: 18px; flex: 0 0 auto; }
