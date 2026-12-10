@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 FRONTEND_ASSETS = FRONTEND_DIST / "assets"
 LOG_LIMIT = 2000
+LOCAL_WEB_HOSTS = {"127.0.0.1", "localhost", "testserver", "::1"}
 
 
 def _normalize_host(value: str) -> str:
@@ -42,7 +43,7 @@ def _normalize_host(value: str) -> str:
 
 
 def _allowed_web_hosts() -> set[str]:
-    hosts = {"127.0.0.1", "localhost", "testserver", "::1"}
+    hosts = set(LOCAL_WEB_HOSTS)
     configured = str(os.environ.get("GROK_REGISTER_ALLOWED_HOSTS") or "")
     for item in configured.split(","):
         host = _normalize_host(item)
@@ -297,6 +298,8 @@ async def require_web_auth(request: Request, call_next):
     settings = web_auth.load_settings()
     try:
         web_auth.validate_settings(settings)
+        if _allowed_web_hosts() - LOCAL_WEB_HOSTS and not settings.enabled:
+            raise web_auth.AuthConfigurationError("Remote WebUI hosts require WebUI authentication")
     except web_auth.AuthConfigurationError as exc:
         return JSONResponse(
             {"detail": str(exc)},
@@ -385,7 +388,10 @@ def auth_status(request: Request):
 @app.post("/api/auth/login")
 async def auth_login(request: Request):
     _require_local_origin(request)
-    payload = await request.json()
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="登录请求必须是 JSON 对象") from exc
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="登录请求必须是 JSON 对象")
     username = payload.get("username")
@@ -412,6 +418,7 @@ async def auth_login(request: Request):
         },
         headers={"Cache-Control": "no-store"},
     )
+    web_auth.revoke_session(request)
     web_auth.set_session_cookie(response, request, web_auth.issue_session(settings), settings)
     return response
 
@@ -424,11 +431,12 @@ def auth_logout(request: Request):
         {
             "ok": True,
             "enabled": settings.enabled,
-            "authenticated": False,
+            "authenticated": not settings.enabled,
             "username": None,
         },
         headers={"Cache-Control": "no-store"},
     )
+    web_auth.revoke_session(request)
     web_auth.clear_session_cookie(response, request)
     return response
 
