@@ -17,9 +17,9 @@ export function StatusBadge({ status, language }: { status: TaskStatus; language
   </span>
 }
 
-export function OverviewPage({ status, statusText, logs, health, language, onCheck, onNavigate }: {
+export function OverviewPage({ status, statusText, logs, health, language, checkDisabled, onCheck, onNavigate }: {
   status: TaskStatus; statusText: string; logs: LogEntry[]; health: HealthReport | null
-  language: Language; onCheck: () => void; onNavigate: (page: Page) => void
+  language: Language; checkDisabled: boolean; onCheck: () => void; onNavigate: (page: Page) => void
 }) {
   const completed = status.success + status.fail + status.pending + status.uncertain
   const percent = status.target > 0 ? Math.min(100, completed / status.target * 100) : 0
@@ -57,7 +57,7 @@ export function OverviewPage({ status, statusText, logs, health, language, onChe
       </section>
       <section className="surface health-surface">
         <div className="surface-heading"><div><h2>{t(language, 'systemHealth')}</h2><p>{t(language, 'healthSummary')}</p></div><span className={'health-indicator ' + (health ? (health.ready ? 'good' : 'warn') : '')} /></div>
-        {!health ? <div className="health-empty"><p className="empty-state">{t(language, 'healthNone')}</p><button className="button button-quiet" type="button" onClick={onCheck}>{language === 'zh' ? '运行静态检查' : 'Run static check'}</button></div> : <>
+        {!health ? <div className="health-empty"><p className="empty-state">{t(language, 'healthNone')}</p><button className="button button-quiet" type="button" disabled={checkDisabled} onClick={onCheck}>{language === 'zh' ? '运行静态检查' : 'Run static check'}</button></div> : <>
           <div className="health-result"><strong>{health.ready ? t(language, 'healthReady') : t(language, 'healthIssues')}</strong><span>{health.error_count} {t(language, 'error')} · {health.warning_count} {t(language, 'warning')}</span></div>
           <div className="health-list">{health.checks.map(check => <div className="health-row" key={check.key}>
             <span className={'health-tag ' + check.status.toLowerCase()}>{check.status}</span><span>{check.name}</span><small>{check.message}</small>

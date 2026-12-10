@@ -45,8 +45,8 @@ function ConfigControl({ field, value, language, disabled, onChange }: {
   </label>
 }
 
-export function SettingsPage({ config, dirty, language, disabled, saving, loading, loaded, query, onQueryChange, onChange, onSave, onDiscard, onReload }: {
-  config: Config; dirty: Set<string>; language: Language; disabled: boolean; saving: boolean
+export function SettingsPage({ active, config, dirty, language, disabled, saving, loading, loaded, query, onQueryChange, onChange, onSave, onDiscard, onReload }: {
+  active: boolean; config: Config; dirty: Set<string>; language: Language; disabled: boolean; saving: boolean
   query: string; onQueryChange: (value: string) => void
   loading: boolean; loaded: boolean
   onChange: (key: string, value: ConfigValue) => void
@@ -65,7 +65,7 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
   const [currentCategory, setCurrentCategory] = useState('')
   const [categoryOpen, setCategoryOpen] = useState(false)
   useEffect(() => {
-    if (query) return
+    if (!active || query) return
     const update = () => {
       const sections = Array.from(document.querySelectorAll<HTMLElement>('.config-section[id^="config-group-"]'))
       const visible = sections.filter(section => section.getBoundingClientRect().top <= (window.innerWidth <= 700 ? 85 : 120))
@@ -75,7 +75,7 @@ export function SettingsPage({ config, dirty, language, disabled, saving, loadin
     window.addEventListener('scroll', update, { passive: true })
     update()
     return () => window.removeEventListener('scroll', update)
-  }, [query])
+  }, [active, query])
   return <div className="page-stack">
     <div className="section-toolbar config-save-bar">
       <div><span className="eyebrow">{t(language, 'configGroups')}</span><p className="muted">{t(language, 'configHint')}</p>

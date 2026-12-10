@@ -313,6 +313,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
     }
   }, [])
 
+  useEffect(() => { if (active) statsDatabase.current = '' }, [active])
   useEffect(() => { if (active) void refreshAccounts() }, [active, refreshAccounts])
   useEffect(() => {
     if (active && previousBusy.current && !busy) {
@@ -320,7 +321,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
       void refreshAccounts()
     }
     previousBusy.current = busy
-  }, [busy, refreshAccounts])
+  }, [active, busy, refreshAccounts])
   useEffect(() => {
     if (!active) return
     void refreshReauth()
