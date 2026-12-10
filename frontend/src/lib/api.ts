@@ -1,5 +1,7 @@
 export type ApiError = Error & { status?: number }
 
+export const AUTH_REQUIRED_EVENT = 'grok-register-auth-required'
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -11,6 +13,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   })
 
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+    }
     let detail = response.statusText || 'Request failed'
     try {
       const data = await response.json() as { detail?: string }
@@ -38,6 +43,25 @@ export function put<T>(path: string, payload: unknown): Promise<T> {
   return api<T>(path, { method: 'PUT', body: JSON.stringify(payload) })
 }
 
+export type AuthStatus = {
+  ok: boolean
+  enabled: boolean
+  authenticated: boolean
+  username?: string | null
+}
+
+export function getAuthStatus(): Promise<AuthStatus> {
+  return api<AuthStatus>('/api/auth/status')
+}
+
+export function login(username: string, password: string): Promise<AuthStatus> {
+  return post<AuthStatus>('/api/auth/login', { username, password })
+}
+
+export function logout(): Promise<AuthStatus> {
+  return post<AuthStatus>('/api/auth/logout')
+}
+
 export async function postText(path: string, payload: unknown): Promise<string> {
   const response = await fetch(path, {
     method: 'POST',
@@ -46,6 +70,9 @@ export async function postText(path: string, payload: unknown): Promise<string> 
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+    }
     let detail = response.statusText || 'Request failed'
     try {
       const data = await response.json() as { detail?: string }

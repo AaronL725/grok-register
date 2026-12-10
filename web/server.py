@@ -11,6 +11,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
@@ -18,17 +19,42 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import grok_register_ttk as engine
+from . import auth as web_auth
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 FRONTEND_ASSETS = FRONTEND_DIST / "assets"
 LOG_LIMIT = 2000
 
+
+def _normalize_host(value: str) -> str:
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return ""
+    if "://" in raw:
+        return str(urlsplit(raw).hostname or "").lower()
+    if raw.startswith("["):
+        closing = raw.find("]")
+        return raw[1:closing] if closing > 0 else raw
+    if raw.count(":") == 1:
+        return raw.split(":", 1)[0]
+    return raw
+
+
+def _allowed_web_hosts() -> set[str]:
+    hosts = {"127.0.0.1", "localhost", "testserver", "::1"}
+    configured = str(os.environ.get("GROK_REGISTER_ALLOWED_HOSTS") or "")
+    for item in configured.split(","):
+        host = _normalize_host(item)
+        if host:
+            hosts.add(host)
+    return hosts
+
 app = FastAPI(title="grok-register WebUI", version="1.2")
 # TestClient uses "testserver"; production entrypoints bind to 127.0.0.1.
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=["127.0.0.1", "localhost", "testserver"],
+    allowed_hosts=sorted(_allowed_web_hosts()),
     www_redirect=False,
 )
 
@@ -266,13 +292,63 @@ async def protect_outlook_mailbox_api(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def require_web_auth(request: Request, call_next):
+    settings = web_auth.load_settings()
+    try:
+        web_auth.validate_settings(settings)
+    except web_auth.AuthConfigurationError as exc:
+        return JSONResponse(
+            {"detail": str(exc)},
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    if not settings.enabled:
+        return await call_next(request)
+
+    path = request.url.path
+    public_paths = {
+        "/health",
+        "/api/auth/status",
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/",
+        "/favicon.svg",
+        "/favicon.ico",
+    }
+    if path in public_paths or path.startswith("/assets/"):
+        return await call_next(request)
+
+    if web_auth.read_session(request, settings) is None:
+        return JSONResponse(
+            {"detail": "需要登录 WebUI"},
+            status_code=401,
+            headers={
+                "Cache-Control": "no-store",
+                "WWW-Authenticate": "Session",
+            },
+        )
+
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        try:
+            _require_local_origin(request)
+        except HTTPException as exc:
+            return JSONResponse(
+                {"detail": exc.detail},
+                status_code=exc.status_code,
+                headers={"Cache-Control": "no-store"},
+            )
+    return await call_next(request)
+
+
 def _require_local_origin(request: Request) -> None:
     origin = str(request.headers.get("origin") or "").strip()
     site = str(request.headers.get("sec-fetch-site") or "").lower()
     if site and site not in {"none", "same-origin"}:
         raise HTTPException(status_code=403, detail="仅允许同源 WebUI 请求")
     if origin and (
-        request.url.hostname not in {"127.0.0.1", "localhost", "::1"}
+        request.url.hostname not in _allowed_web_hosts()
         or origin != "%s://%s" % (request.url.scheme, request.url.netloc)
     ):
         raise HTTPException(status_code=403, detail="仅允许同源 WebUI 请求")
@@ -281,6 +357,80 @@ def _require_local_origin(request: Request) -> None:
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    settings = web_auth.load_settings()
+    try:
+        web_auth.validate_settings(settings)
+    except web_auth.AuthConfigurationError as exc:
+        return JSONResponse(
+            {"detail": str(exc)},
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
+    username = web_auth.read_session(request, settings)
+    return JSONResponse(
+        {
+            "ok": True,
+            "enabled": settings.enabled,
+            "authenticated": (not settings.enabled) or bool(username),
+            "username": username or (settings.username if not settings.enabled else None),
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request):
+    _require_local_origin(request)
+    payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="登录请求必须是 JSON 对象")
+    username = payload.get("username")
+    password = payload.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise HTTPException(status_code=400, detail="用户名和密码不能为空")
+
+    settings = web_auth.load_settings()
+    try:
+        web_auth.validate_settings(settings)
+    except web_auth.AuthConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not settings.enabled:
+        raise HTTPException(status_code=400, detail="WebUI 鉴权未启用")
+    if not web_auth.authenticate(settings, username, password):
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+    response = JSONResponse(
+        {
+            "ok": True,
+            "enabled": True,
+            "authenticated": True,
+            "username": settings.username,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+    web_auth.set_session_cookie(response, request, web_auth.issue_session(settings), settings)
+    return response
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request):
+    _require_local_origin(request)
+    settings = web_auth.load_settings()
+    response = JSONResponse(
+        {
+            "ok": True,
+            "enabled": settings.enabled,
+            "authenticated": False,
+            "username": None,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+    web_auth.clear_session_cookie(response, request)
+    return response
 
 
 @app.post("/api/health-check")
