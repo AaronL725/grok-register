@@ -689,11 +689,24 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   auth: AuthStatus; language: Language; setLanguage: (language: Language) => void
   onSignOut: () => Promise<void>; authBusy: boolean
 }) {
-  const [page, setPage] = useState<Page>('overview')
+  const readPage = (): Page => {
+    const key = window.location.hash.slice(1)
+    return Object.prototype.hasOwnProperty.call(pageMeta, key) ? key as Page : 'overview'
+  }
+  const [page, setPage] = useState<Page>(readPage)
   const [navOpen, setNavOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const previousPage = useRef(page)
-  const navigate = (next: Page) => { setPage(next); setNavOpen(false) }
+  const navigate = (next: Page) => {
+    if (readPage() !== next) window.location.hash = next
+    setPage(next)
+    setNavOpen(false)
+  }
+  useEffect(() => {
+    const syncPage = () => { setPage(readPage()); setNavOpen(false) }
+    window.addEventListener('hashchange', syncPage)
+    return () => window.removeEventListener('hashchange', syncPage)
+  }, [])
   const [config, setConfig] = useState<Config>({})
   const [configLoaded, setConfigLoaded] = useState(false)
   const [configLoading, setConfigLoading] = useState(false)
@@ -874,7 +887,7 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
           : label + ' must be a whole number between ' + range + '.',
         error: true,
       })
-      setPage('settings')
+      navigate('settings')
       return false
     }
     if (!dirty.size) {
@@ -1060,7 +1073,7 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
       <span className="nav-caption">{language === 'zh' ? '工作区' : 'WORKSPACE'}</span>
       <nav id="workspace-navigation" className={'side-nav' + (navOpen ? ' is-open' : '')} aria-label={language === 'zh' ? '主导航' : 'Primary navigation'}>
         {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} aria-current={page === key ? 'page' : undefined} onClick={() => navigate(key)}>
-          <span className="nav-mark">{pageMeta[key].mark}</span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
+          <span className="nav-mark"><Icon name={key} /></span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
         </button>)}
       </nav>
       <div className="sidebar-bottom"><span className={'local-indicator ' + connectionState}><i aria-hidden="true" />{connectionLabel} · {auth.enabled ? (auth.username || (language === 'zh' ? '已登录' : 'Signed in')) : window.location.host}</span><span className="sidebar-note">{auth.enabled ? (language === 'zh' ? '已登录会话' : 'AUTHENTICATED SESSION') : t(language, 'local')}</span></div>
@@ -1081,8 +1094,8 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
         </div>
       </header>
 
-      <div className="page-heading">
-        <div><span className="eyebrow">GROK REGISTER / {pageInfo.mark}</span><h1 ref={heading} tabIndex={-1}>{t(language, pageInfo.title)}</h1><p>{t(language, pageInfo.description)}</p></div>
+      <div className="page-heading" data-page={page}>
+        <div><h1 ref={heading} tabIndex={-1}>{t(language, pageInfo.title)}</h1><p>{t(language, pageInfo.description)}</p></div>
         <div className="global-actions">
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(false)} disabled={isBusy || healthBusy || saving}>{healthBusy ? t(language, 'checking') : t(language, 'staticCheck')}</button>
           <button className="button button-quiet" type="button" onClick={() => runHealthCheck(true)} disabled={isBusy || healthBusy || saving}>{t(language, 'onlineCheck')}</button>

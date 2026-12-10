@@ -94,6 +94,15 @@ jobs:
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           "$RUNNER_TEMP/webui-browser/bin/python" tests/cross_browser_smoke.py
 
+      - name: Upload cross-browser visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webui-cross-browser-review
+          path: frontend/webui-cross-browser/
+          if-no-files-found: warn
+          retention-days: 14
+
   docker:
     name: Docker AMD64 smoke test
     runs-on: ubuntu-24.04

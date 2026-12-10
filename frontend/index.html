@@ -6,6 +6,15 @@
     <meta name="theme-color" content="#f1f4f9" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Grok Register · Workspace</title>
+    <script>
+      (() => {
+        const saved = localStorage.getItem('grok_register_theme');
+        const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#10131d' : '#f1f4f9';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

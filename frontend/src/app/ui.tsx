@@ -7,12 +7,23 @@ export function BrandSymbol() {
   return <img className="brand-symbol" src="/favicon.svg" alt="" width={42} height={42} />
 }
 
-export function Icon({ name }: { name: 'search' | 'external' | 'close' | 'menu' }) {
+const navigationPaths = {
+  overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  settings: 'M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6',
+  proxy: 'M5 5h4v4H5z M15 15h4v4h-4z M15 5h4v4h-4z M9 7h6M17 9v6M7 9v8h8',
+  mailbox: 'M3 5h18v14H3z M3 6l9 7 9-7',
+  console: 'M3 4h18v16H3z M7 9l3 3-3 3M13 15h4',
+  accounts: 'M4 4h16v16H4z M8 9h8M8 13h8M8 17h5',
+  history: 'M3 12a9 9 0 1 0 3-7M3 4v8h8M12 7v5l3 3',
+} as const
+
+export function Icon({ name }: { name: 'search' | 'external' | 'close' | 'menu' | keyof typeof navigationPaths }) {
   return <svg className="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     {name === 'search' ? <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>
       : name === 'external' ? <path d="M6 18 18 6M8 6h10v10" />
       : name === 'menu' ? <path d="M4 6h16M4 12h16M4 18h16" />
-      : <path d="m6 6 12 12M18 6 6 18" />}
+      : name === 'close' ? <path d="m6 6 12 12M18 6 6 18" />
+      : <path d={navigationPaths[name]} />}
   </svg>
 }
 

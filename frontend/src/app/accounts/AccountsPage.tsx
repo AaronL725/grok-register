@@ -203,6 +203,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [databaseId, setDatabaseId] = useState('')
   const [total, setTotal] = useState(0)
   const [stats, setStats] = useState<AccountStats | null>(null)
+  const [statsError, setStatsError] = useState(false)
   const [offset, setOffset] = useState(0)
   const [searchDraft, setSearchDraft] = useState('')
   const [search, setSearch] = useState('')
@@ -225,6 +226,8 @@ export function AccountsPage({ language, busy, onNotice }: {
     const requestVersion = ++accountRequestVersion.current
     setLoading(true)
     setListError('')
+    setStatsError(false)
+    setStats(null)
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
       if (search) params.set('search', search)
@@ -252,7 +255,7 @@ export function AccountsPage({ language, busy, onNotice }: {
       setTotal(result.total)
       void api<AccountStats>('/api/stats?database_id=' + encodeURIComponent(result.database_id)).then(summary => {
         if (requestVersion === accountRequestVersion.current) setStats(summary)
-      }).catch(() => { if (requestVersion === accountRequestVersion.current) setStats(null) })
+      }).catch(() => { if (requestVersion === accountRequestVersion.current) setStatsError(true) })
       if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE))
     } catch (error) {
       if (requestVersion === accountRequestVersion.current) {
@@ -263,6 +266,7 @@ export function AccountsPage({ language, busy, onNotice }: {
         ++detailRequestVersion.current
         setDetail(null)
         setDetailLoading(false)
+        setStatsError(true)
         setListError(error instanceof Error ? error.message : String(error))
       }
     } finally {
@@ -418,13 +422,13 @@ export function AccountsPage({ language, busy, onNotice }: {
   }
 
   return <div className="page-stack">
-    {stats && <section className="surface">
+    {<section className="surface">
       <div className="surface-heading"><h2>{language === 'zh' ? '数据库统计（全部记录）' : 'Database summary (all records)'}</h2></div>
-      <div className="metric-grid account-summary">
+      {stats ? <div className="metric-grid account-summary">
         <Metric label={label(language, 'total')} value={stats.total} />
         <Metric label={label(language, 'registered')} value={stats.by_registration_status.registered || 0} />
         <Metric label={label(language, 'authorized')} value={stats.by_authorization_status.authorized || 0} />
-      </div>
+      </div> : <p className="empty-state" role="status">{statsError ? (language === 'zh' ? '统计数据暂不可用' : 'Statistics unavailable') : label(language, 'loading')}</p>}
     </section>}
     <section className="surface">
       <div className="surface-heading">

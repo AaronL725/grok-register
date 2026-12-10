@@ -1,12 +1,15 @@
 """Cross-engine UI checks with local synthetic data and no live backend."""
 
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright, expect
 
 BASE = "http://127.0.0.1:4173"
+OUTPUT = Path(__file__).resolve().parents[1] / 'webui-cross-browser'
+OUTPUT.mkdir(exist_ok=True)
 ACCOUNT = {
     "id": 1, "email": "long-fixture-" + "x" * 70 + "@example.test",
     "registration_status": "registered", "authorization_status": "unknown",
@@ -70,12 +73,23 @@ def check_browser(browser_type):
                             expect(page.locator(".mobile-nav-toggle")).to_have_attribute("aria-expanded", "false")
                             assert page.locator(".sidebar").bounding_box()["height"] <= 80
                         expect(nav.nth(i)).to_have_attribute("aria-current", "page")
+                        if i != 0:
+                            expect(page).to_have_url(lambda url: url.endswith("#" + ("overview", "settings", "proxy", "mailbox", "console", "accounts", "history")[i]))
+                        expect(page.locator(".page-heading h1")).to_be_visible()
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (browser_type.name, width, scheme, language, i)
                         if i in (4, 5):
                             expect(page.locator(".search-box svg")).to_be_visible()
                             assert page.locator(".search-box input").get_attribute("aria-label")
                         if i == 5:
                             expect(page.locator(".account-table tbody tr")).to_have_count(50)
+                        if width in (1280, 390):
+                            page.screenshot(path=str(OUTPUT / f"{browser_type.name}-{scheme}-{width}-{language}-{i}.png"), animations="disabled")
+                page.go_back()
+                expect(nav.nth(5)).to_have_attribute("aria-current", "page")
+                page.go_forward()
+                expect(nav.nth(6)).to_have_attribute("aria-current", "page")
+                page.reload()
+                expect(nav.nth(6)).to_have_attribute("aria-current", "page")
                 page.locator(".theme-picker").select_option("light" if scheme == "dark" else "dark")
                 expect(page.locator("html")).to_have_attribute("data-theme", "light" if scheme == "dark" else "dark")
                 context.close()

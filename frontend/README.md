@@ -56,3 +56,7 @@ The existing browser smoke exercises all seven pages and writes real Chromium de
 - Mobile navigation exposes all seven destinations, dates are grouped, and wide tables retain a visible action column and keyboard-scrollable region.
 - Local read requests have a 15-second timeout; write requests are not automatically retried or given a blanket timeout. Failed local queries do not render stale rows as current results.
 - Browser screenshots are review artifacts, not automatically approved pixel baselines. WebKit is not actual Safari; desktop Safari still needs manual review.
+
+### Visual review procedure
+
+The cross-browser fixture run now saves screenshots for both languages and themes at desktop and mobile sizes. Review the generated artifacts alongside the Chromium full-page captures. These are review candidates, not approved golden images. A stable pixel-diff baseline must be reviewed and accepted before it can serve as an automated visual regression oracle. No live third-party requests or real jobs are required for these checks.

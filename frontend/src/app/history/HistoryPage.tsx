@@ -131,6 +131,11 @@ export function HistoryPage({ language, onNotice }: {
   const [reauthJobs, setReauthJobs] = useState<ReauthJob[]>([])
   const [reauthTotal, setReauthTotal] = useState(0)
   const [selectedJob, setSelectedJob] = useState<ReauthJob | null>(null)
+  const detailSection = useRef<HTMLElement>(null)
+  const detailKey = selectedRun ? 'run-' + selectedRun.id : selectedJob ? 'job-' + selectedJob.id : ''
+  useEffect(() => {
+    if (detailKey) detailSection.current?.focus({ preventScroll: false })
+  }, [detailKey])
   const databaseId = useRef('')
   const historyRequestVersion = useRef(0)
   const attemptRequestVersion = useRef(0)
@@ -344,7 +349,7 @@ export function HistoryPage({ language, onNotice }: {
       </div>
     </section>
 
-    {selectedRun && <section className="surface">
+    {selectedRun && <section className="surface history-detail" tabIndex={-1} ref={detailSection}>
       <div className="surface-heading">
         <div><h2>{language === 'zh' ? '注册批次' : 'Registration run'} #{selectedRun.id}</h2><p>{date(selectedRun.started_at, language)} · {selectedRun.status} · {t(language, 'attempts')}: {attemptTotal}</p></div>
         <button className="button button-quiet" type="button" onClick={() => { setSelectedRun(null); attemptRequestVersion.current += 1 }}>{t(language, 'close')} ×</button>
@@ -366,7 +371,7 @@ export function HistoryPage({ language, onNotice }: {
         </> : <p className="empty-state">{t(language, 'noAttempts')}</p>}
     </section>}
 
-    {selectedJob && <section className="surface">
+    {selectedJob && <section className="surface history-detail" tabIndex={-1} ref={detailSection}>
       <div className="surface-heading">
         <div><h2>{language === 'zh' ? '重新登录任务' : 'Reauthentication job'} #{selectedJob.id}</h2><p>{date(selectedJob.started_at, language)} · {statusText(selectedJob.status, language)}</p></div>
         <button className="button button-quiet" type="button" onClick={() => {
