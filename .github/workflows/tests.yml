@@ -131,6 +131,8 @@ jobs:
         run: |
           project="grok-register-ci"
           cleanup() {
+            mkdir -p webui-screenshots
+            docker compose --project-name "$project" cp app:/tmp/webui-screenshots/. webui-screenshots/ >/dev/null 2>&1 || true
             docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
@@ -179,6 +181,15 @@ jobs:
           docker compose --project-name "$project" up --detach --no-build
           docker compose --project-name "$project" exec --no-TTY app test -f /app/config/.ci-volume-marker
           docker compose --project-name "$project" exec --no-TTY app test -f /app/data/.ci-volume-marker
+
+      - name: Upload WebUI visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webui-visual-review
+          path: webui-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Smoke test optional CLI-ready WebUI via trusted localhost
         env:
