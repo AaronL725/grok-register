@@ -607,9 +607,6 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
       <div className="hero-state"><StatusBadge status={status} language={language} /><span className="hero-state-label">{status.maintenance || t(language, 'local')}</span></div>
       <div className="hero-grid-mark" aria-hidden="true" />
     </section>
-    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
-      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
-    </a>
     <section className="metric-grid">
       <Metric label={t(language, 'target')} value={status.target} />
       <Metric label={t(language, 'success')} value={status.success} tone="tone-good" />
@@ -618,6 +615,9 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
       <Metric label={t(language, 'uncertain')} value={status.uncertain} />
       <Metric label={t(language, 'warnings')} value={status.warnings} tone="tone-warn" />
     </section>
+    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
+      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
+    </a>
     <div className="content-grid">
       <section className="surface progress-surface">
         <div className="surface-heading"><div><h2>{t(language, 'progress')}</h2><p>{t(language, 'quickActions')}</p></div><strong className="progress-percent">{Math.round(percent)}%</strong></div>
@@ -1258,7 +1258,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
       <div className="sidebar-rule" />
       <span className="nav-caption">{language === 'zh' ? '工作区' : 'WORKSPACE'}</span>
       <nav className="side-nav" aria-label="Primary navigation">
-        {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} onClick={() => setPage(key)}>
+        {(Object.keys(pageMeta) as Page[]).map(key => <button className={'nav-item' + (page === key ? ' active' : '')} type="button" key={key} aria-current={page === key ? 'page' : undefined} onClick={() => setPage(key)}>
           <span className="nav-mark">{pageMeta[key].mark}</span><span>{t(language, pageMeta[key].label)}</span>{page === key && <span className="nav-current" />}
         </button>)}
       </nav>
