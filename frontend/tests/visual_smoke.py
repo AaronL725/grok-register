@@ -12,7 +12,7 @@ OUTPUT = Path(os.environ.get("WEBUI_SCREENSHOTS", "/tmp/webui-screenshots"))
 
 def capture(tab, name, preview=False):
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    tab.run_js("window.scrollTo(0, 0)")
+    tab.run_js("document.activeElement?.blur(); window.scrollTo(0, 0)")
     time.sleep(0.15)
     data = tab.run_cdp("Page.captureScreenshot", format="jpeg", quality=86)["data"]
     (OUTPUT / (name + ".jpg")).write_bytes(base64.b64decode(data))
@@ -32,7 +32,7 @@ def check_visuals(tab):
     for scheme in ("light", "dark"):
         tab.run_cdp("Emulation.setEmulatedMedia", features=[
             {"name": "prefers-color-scheme", "value": scheme},
-            {"name": "prefers-reduced-motion", "value": "reduce"},
+            {"name": "prefers-reduced-motion", "value": "no-preference"},
         ])
         wait(tab, f"return getComputedStyle(document.documentElement).colorScheme === '{scheme}'",
              "Appearance did not switch")
@@ -41,10 +41,29 @@ def check_visuals(tab):
                         deviceScaleFactor=1, mobile=False)
             wait(tab, f"return innerWidth === {width}", "Viewport did not switch")
             for index, page in enumerate(pages):
-                tab.run_js(f"document.querySelectorAll('.side-nav button')[{index}].click()")
+                point = tab.run_js(f"""
+                    const r = document.querySelectorAll('.side-nav button')[{index}].getBoundingClientRect();
+                    return {{x: r.x + r.width / 2, y: r.y + r.height / 2}};
+                """)
+                tab.run_cdp("Input.dispatchMouseEvent", type="mousePressed", button="left", clickCount=1, **point)
+                tab.run_cdp("Input.dispatchMouseEvent", type="mouseReleased", button="left", clickCount=1, **point)
                 wait(tab, f"return document.querySelectorAll('.side-nav button')[{index}].getAttribute('aria-current') === 'page'",
                      f"Navigation failed: {page}")
                 assert tab.run_js("return document.documentElement.scrollWidth <= innerWidth + 1"), (scheme, width, page)
+                wait(tab, """
+                    const brand = document.querySelector('.brand-symbol');
+                    const r = brand.getBoundingClientRect();
+                    return brand instanceof HTMLImageElement && brand.complete && brand.naturalWidth > 0 &&
+                        Math.abs(r.width - r.height) < 1 && brand.children.length === 0;
+                """, "Brand symbol malformed")
+                if page in ("accounts", "console"):
+                    assert tab.run_js("""
+                        const field = document.querySelector('.search-box');
+                        const input = field.querySelector('input');
+                        const icon = field.querySelector('svg').getBoundingClientRect();
+                        const rect = input.getBoundingClientRect();
+                        return !!input.getAttribute('aria-label') && icon.width > 0 && icon.right <= rect.left;
+                    """), "Search icon/name missing or overlapping"
                 if page == "accounts":
                     wait(tab, "return !!document.querySelector('.account-table tbody tr')", "Account fixture missing")
                 if page == "history":
@@ -58,11 +77,16 @@ def check_visuals(tab):
                     "light-1280-overview", "light-1280-settings", "light-1280-accounts",
                     "dark-1280-overview", "light-390-overview", "dark-390-history",
                 ))
+        tab.run_cdp("Emulation.setEmulatedMedia", features=[
+            {"name": "prefers-color-scheme", "value": scheme},
+            {"name": "prefers-reduced-motion", "value": "reduce"},
+        ])
         assert tab.run_js("""
             const btn = document.querySelector('.global-actions .button');
             btn.focus();
             return getComputedStyle(btn).transitionDuration.split(',').every(v => parseFloat(v) === 0)
                 && getComputedStyle(btn).outlineStyle !== 'none';
         """), "Reduced motion or keyboard focus not applied"
+    tab.run_js("document.activeElement?.blur()")
     tab.run_cdp("Emulation.setEmulatedMedia", features=[])
     print("Visual snapshots and adaptive appearance checks passed (28 page captures)", flush=True)

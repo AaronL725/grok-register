@@ -80,6 +80,7 @@ def check_auth_ui(tab):
                         deviceScaleFactor=1, mobile=False)
             wait(tab, f"return innerWidth === {width}", "Viewport did not change")
             assert tab.run_js("return document.documentElement.scrollWidth <= innerWidth + 1"), width
+            wait(tab, "const logo = document.querySelector('.brand-symbol'); return logo.complete && logo.naturalWidth > 0", "Login logo missing")
             if width in (1440, 390):
                 capture(tab, f"login-{width}", preview=width == 390)
 

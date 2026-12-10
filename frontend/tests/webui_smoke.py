@@ -17,7 +17,7 @@ def check_webui(tab):
     tab.run_js("""
         const original = window.fetch.bind(window);
         const state = window.uiFixture = {instance: 'first', log: 'old log', offline: false,
-            database: 'first-db', runStatus: 'running', mailboxError: true};
+            database: 'first-db', runStatus: 'running', mailboxError: true, accountError: false};
         const account = {id: 1, email: 'example@example.test', email_provider: '',
             registration_status: 'registered', authorization_status: 'unknown', cpa_status: 'unknown',
             grok2api_local_status: 'unknown', grok2api_remote_status: 'unknown', source: 'legacy_txt',
@@ -38,6 +38,7 @@ def check_webui(tab):
                         entries: url.searchParams.get('instance') !== state.instance ||
                             Number(url.searchParams.get('after')) < 1 ? [{seq: 1, line: state.log}] : []});
                 case '/api/accounts':
+                    if (state.accountError) return respond({detail: 'fixture list unavailable'}, 503);
                     return respond({items: [account], total: 1, database_id: state.database});
                 case '/api/stats':
                     return respond({total: 1, by_registration_status: {registered: 1},
@@ -105,6 +106,13 @@ def check_webui(tab):
     navigate(5)
     wait(tab, "return document.querySelector('.account-table tbody tr') !== null && document.querySelector('.account-summary') !== null",
          "Account list or statistics missing")
+    tab.run_js("window.uiFixture.accountError = true")
+    tab.run_js("document.querySelector('.account-filters button[type=submit]').click()")
+    wait(tab, "return document.querySelector('.page-content')?.textContent.includes('fixture list unavailable')",
+         "Failed account query did not show error")
+    assert tab.run_js("return !document.querySelector('.account-table tbody tr')")
+    tab.run_js("window.uiFixture.accountError = false; document.querySelector('.account-filters button[type=submit]').click()")
+    wait(tab, "return !!document.querySelector('.account-table tbody button')", "Account list did not recover")
     tab.run_js("document.querySelector('.account-table tbody button').click()")
     wait(tab, "return document.querySelector('dialog[open]') !== null", "Account details did not open")
     tab.run_cdp("Input.dispatchKeyEvent", type="keyDown", key="Escape", code="Escape", windowsVirtualKeyCode=27)
