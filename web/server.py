@@ -298,6 +298,8 @@ async def require_web_auth(request: Request, call_next):
     settings = web_auth.load_settings()
     try:
         web_auth.validate_settings(settings)
+        if any("*" in host for host in _allowed_web_hosts()):
+            raise web_auth.AuthConfigurationError("WebUI allowed hosts must be explicit")
         if _allowed_web_hosts() - LOCAL_WEB_HOSTS and not settings.enabled:
             raise web_auth.AuthConfigurationError("Remote WebUI hosts require WebUI authentication")
     except web_auth.AuthConfigurationError as exc:
