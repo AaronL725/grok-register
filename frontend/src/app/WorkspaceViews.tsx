@@ -38,6 +38,12 @@ export function OverviewPage({ status, statusText, logs, health, language, onNav
       <Metric label={t(language, 'uncertain')} value={status.uncertain} />
       <Metric label={t(language, 'warnings')} value={status.warnings} tone="tone-warn" />
     </section>
+    <aside className="sponsor-section" aria-label={language === 'zh' ? '项目赞助' : 'Project sponsor'}>
+      <span className="sponsor-label">{language === 'zh' ? '项目赞助' : 'Project sponsor'}</span>
+      <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
+        <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
+      </a>
+    </aside>
     <div className="content-grid">
       <section className="surface progress-surface">
         <div className="surface-heading"><div><h2>{t(language, 'progress')}</h2><p>{t(language, 'quickActions')}</p></div><strong className="progress-percent">{Math.round(percent)}%</strong></div>
@@ -65,12 +71,7 @@ export function OverviewPage({ status, statusText, logs, health, language, onNav
         <span className="activity-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span>
       </div>)}</div> : <p className="empty-state">{t(language, 'noActivity')}</p>}
     </section>
-    <aside className="sponsor-section" aria-label={language === 'zh' ? '项目赞助' : 'Project sponsor'}>
-      <span className="sponsor-label">{language === 'zh' ? '项目赞助' : 'Project sponsor'}</span>
-      <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
-        <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
-      </a>
-    </aside>
+
   </div>
 }
 

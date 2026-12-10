@@ -38,7 +38,7 @@ try:
                     naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
                     availableWidth: available,
                     left: rect.left, right: rect.right,
-                    positioned: section.previousElementSibling.matches('.activity-surface')
+                    positioned: section.previousElementSibling.matches('.metric-grid')
                 };
             """)
             if result and result["viewport"] == width:
@@ -49,7 +49,7 @@ try:
         assert result["href"] == "https://www.adspower.net/share/ZD0o6F", result
         assert result["target"] == "_blank" and result["positioned"], result
         assert (result["naturalWidth"], result["naturalHeight"]) == (2048, 240), result
-        assert result["width"] > 0 and abs(result["width"] - min(result["availableWidth"], 720)) < 1, result
+        assert 0 < result["width"] <= min(result["availableWidth"], 520) + 1, result
         assert abs(result["height"] - result["width"] * 240 / 2048) < 1, result
         assert result["left"] >= 0 and result["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)

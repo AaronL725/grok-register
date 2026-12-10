@@ -78,8 +78,13 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
   onSave: () => void; onDiscard: () => void; onReload: () => void
 }) {
   const invalidNumbers = invalidNumericFields(config)
+  const [query, setQuery] = useState('')
+  const filteredGroups = configGroups.filter(group => {
+    const needle = query.trim().toLocaleLowerCase()
+    return !needle || [group.zh, group.en, ...group.fields.flatMap(field => [field.zh, field.en])].some(text => text.toLocaleLowerCase().includes(needle))
+  })
   return <div className="page-stack">
-    <div className="section-toolbar">
+    <div className="section-toolbar config-save-bar">
       <div><span className="eyebrow">{t(language, 'configGroups')}</span><p className="muted">{t(language, 'configHint')}</p>
         {invalidNumbers.length > 0 && <p className="validation-error">{t(language, 'invalidNumbers')} · {invalidNumbers.map(field => language === 'zh' ? field.zh : field.en).join(', ')}</p>}
       </div>
@@ -90,7 +95,15 @@ function SettingsPage({ config, dirty, language, disabled, saving, loading, load
         <button className="button button-primary" type="button" onClick={onSave} disabled={!dirty.size || disabled || saving || invalidNumbers.length > 0}>{saving ? t(language, 'saving') : t(language, 'save')}</button>
       </div>
     </div>
-    {configGroups.map(group => <section className="surface config-section" key={group.id}>
+    <nav className="config-category-nav" aria-label={language === 'zh' ? '设置分类' : 'Settings categories'}>
+      <label className="config-category-search"><span className="sr-only">{language === 'zh' ? '搜索配置项目' : 'Search settings'}</span>
+        <input type="search" value={query} placeholder={language === 'zh' ? '搜索配置项目…' : 'Search settings…'} onChange={event => setQuery(event.target.value)} /></label>
+      {configGroups.map(group => <button type="button" key={group.id} className="config-category-link"
+        onClick={() => { setQuery(''); window.requestAnimationFrame(() => document.getElementById('config-group-' + group.id)?.scrollIntoView({ behavior: 'smooth' })) }}>
+        {language === 'zh' ? group.zh : group.en}</button>)}
+    </nav>
+    {!filteredGroups.length && <p className="empty-state">{language === 'zh' ? '没有匹配的配置项' : 'No matching settings'}</p>}
+    {filteredGroups.map(group => <section id={'config-group-' + group.id} className="surface config-section" key={group.id}>
       <div className="surface-heading">
         <div><h2>{language === 'zh' ? group.zh : group.en}</h2><p>{language === 'zh' ? group.descriptionZh : group.descriptionEn}</p></div>
         <span className="field-count">{String(group.fields.length).padStart(2, '0')}</span>

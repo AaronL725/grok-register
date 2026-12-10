@@ -208,6 +208,8 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [searchDraft, setSearchDraft] = useState('')
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
+  const [draftFilters, setDraftFilters] = useState<Filters>(emptyFilters)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState('')
@@ -301,9 +303,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const allCurrentSelected = currentIds.length > 0 && currentIds.every(id => selected.has(id))
 
   const updateFilter = (key: keyof Filters, value: string) => {
-    setFilters(previous => ({ ...previous, [key]: value }))
-    setOffset(0)
-    setSelected(new Set())
+    setDraftFilters(previous => ({ ...previous, [key]: value }))
   }
 
   const toggleAccount = (id: number, checked: boolean) => {
@@ -435,13 +435,21 @@ export function AccountsPage({ language, busy, onNotice }: {
         <h2>{language === 'zh' ? '记录列表' : 'Saved records'}</h2>
         <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => void refreshAccounts()}>{label(language, 'refresh')}</button>
       </div>
-      <form className="account-filters" onSubmit={event => { event.preventDefault(); if (searchDraft === search && offset === 0) void refreshAccounts(); else { setSearch(searchDraft); setOffset(0) }; setSelected(new Set()) }}>
+      <form className="account-filters" onSubmit={event => {
+        event.preventDefault()
+        if (searchDraft === search && JSON.stringify(draftFilters) === JSON.stringify(filters) && offset === 0) void refreshAccounts()
+        else { setSearch(searchDraft); setFilters({ ...draftFilters }); setOffset(0) }
+        setSelected(new Set())
+      }}>
         <SearchField value={searchDraft} onChange={setSearchDraft} label={label(language, 'searchPlaceholder')} />
         <button className="button button-primary" type="submit">{label(language, 'apply')}</button>
         <button className="button button-quiet" type="button" onClick={() => {
-          setSearchDraft(''); setSearch(''); setFilters(emptyFilters); setOffset(0); setSelected(new Set())
+          setSearchDraft(''); setSearch(''); setFilters({ ...emptyFilters }); setDraftFilters({ ...emptyFilters }); setOffset(0); setSelected(new Set())
         }}>{label(language, 'reset')}</button>
-        <div className="account-filter-grid">
+        <button className="button button-quiet advanced-filter-toggle" type="button" aria-expanded={advancedOpen} aria-controls="account-advanced-filters" onClick={() => setAdvancedOpen(open => !open)}>
+          {language === 'zh' ? '高级筛选' : 'Advanced filters'}{Object.values(draftFilters).filter(Boolean).length ? ' · ' + Object.values(draftFilters).filter(Boolean).length : ''}
+        </button>
+        {advancedOpen && <div id="account-advanced-filters" className="account-filter-grid">
           {([
             ['registration_status', 'registration', ['registered', 'pending_recovery', 'registered_unsaved']],
             ['authorization_status', 'authorization', ['authorized', 'unknown', 'expired', 'failed']],
@@ -451,18 +459,18 @@ export function AccountsPage({ language, busy, onNotice }: {
             ['grok2api_remote_status', 'remote', ['succeeded', 'failed', 'warning', 'not_requested', 'unknown']],
           ] as Array<[keyof Filters, keyof typeof words.zh, string[]]>).map(([key, title, options]) => <label className="config-field" key={key}>
             <span className="field-label">{label(language, title)}</span>
-            <select value={filters[key]} onChange={event => updateFilter(key, event.target.value)}>
+            <select value={draftFilters[key]} onChange={event => updateFilter(key, event.target.value)}>
               <option value="">{label(language, 'all')}</option>
               {options.map(option => <option value={option} key={option}>{stateLabel(option, language)}</option>)}
             </select>
           </label>)}
           <label className="config-field"><span className="field-label">{label(language, 'run')}</span>
-            <input type="number" min="1" step="1" value={filters.registration_run_id} onChange={event => updateFilter('registration_run_id', event.target.value)} /></label>
+            <input type="number" min="1" step="1" value={draftFilters.registration_run_id} onChange={event => updateFilter('registration_run_id', event.target.value)} /></label>
           <div className="date-range"><label className="config-field"><span className="field-label">{label(language, 'from')}</span>
-            <input type="date" value={filters.date_from} onChange={event => updateFilter('date_from', event.target.value)} /></label>
+            <input type="date" value={draftFilters.date_from} onChange={event => updateFilter('date_from', event.target.value)} /></label>
           <label className="config-field"><span className="field-label">{label(language, 'to')}</span>
-            <input type="date" value={filters.date_to} onChange={event => updateFilter('date_to', event.target.value)} /></label></div>
-        </div>
+            <input type="date" value={draftFilters.date_to} onChange={event => updateFilter('date_to', event.target.value)} /></label></div>
+        </div>}
       </form>
       <div className="account-toolbar">
         <label className="account-select-all"><input type="checkbox" checked={allCurrentSelected} disabled={loading || !items.length} onChange={toggleCurrentPage} />{label(language, 'selectPage')}</label>
