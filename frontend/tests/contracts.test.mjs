@@ -109,7 +109,7 @@ test('settings remain locked until config loads and can retry a failed load', as
 
 test('mailbox drafts survive navigation until the user explicitly reloads', async () => {
   const app = await readApp()
-  assert.ok(app.includes("if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
+  assert.ok(app.includes("if (!active || page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return"))
   assert.ok(app.includes("onReload={() => void mailboxAction('reload')}"))
 })
 
@@ -283,7 +283,7 @@ test('history reads carry the displayed database context and refresh details', a
 test('account view supports local date boundaries, database summary and native modal', async () => {
   const accounts = await read('../src/app/accounts/AccountsPage.tsx')
   assert.ok(accounts.includes("'/api/stats?database_id='"))
-  assert.ok(accounts.includes('filters.registration_run_id'))
+  assert.ok(accounts.includes('draftFilters.registration_run_id'))
   assert.ok(accounts.includes('local.toISOString()'))
   assert.ok(accounts.includes('element.showModal()'))
   assert.ok(accounts.includes('onCancel='))
@@ -299,8 +299,8 @@ test('WebUI supports optional session login and logout', async () => {
     assert.ok(api.includes(endpoint), 'missing auth endpoint: ' + endpoint)
   }
   assert.ok(app.includes('LoginPage'))
-  assert.ok(app.includes('if (!auth.authenticated)'))
-  assert.ok(app.includes('return <Workspace appearance={appearance} auth={auth}'))
+  assert.ok(app.includes('if (!auth.authenticated && !preserveWorkspace)'))
+  assert.ok(app.includes('<Workspace key={workspaceKey} active={auth.authenticated}'))
   assert.ok(app.includes('retry = window.setTimeout(check, 2000)'))
   assert.ok(api.includes('generation === sessionGeneration'))
   assert.ok(api.includes("response.headers.get('WWW-Authenticate') === 'Session'"))
@@ -318,7 +318,7 @@ test('visual system preserves accessible fallbacks and adaptive appearance', asy
   assert.match(css, /prefers-reduced-motion: reduce/)
   assert.match(css, /:focus-visible/)
   assert.match(css, /@supports not \(backdrop-filter: blur\(1px\)\)/)
-  assert.match(css, /\.sponsor-banner\s*\{[^}]*max-width: 720px/)
+  assert.match(css, /\.sponsor-banner\s*\{[^}]*max-width: 520px/)
 })
 
 test('brand and search use shared vector components', async () => {
