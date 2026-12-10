@@ -40,7 +40,7 @@ docker compose up -d
 
 Do not change `127.0.0.1:8092` to a public listener. The reverse proxy should preserve `Host`, set `X-Forwarded-Proto: https`, and add access control and rate limiting. See [WebUI authentication](webui-auth.en.md) for the complete setup.
 
-Compose sets `FORWARDED_ALLOW_IPS=*` so Uvicorn trusts forwarded headers from the local reverse proxy. This remains safe only while port 8092 is bound to `127.0.0.1`.
+Compose defaults to trusting forwarded headers from `127.0.0.1` only. An administrator can explicitly configure `GROK_REGISTER_FORWARDED_ALLOW_IPS` for other trusted local proxy sources; do not use `*`. Non-local Hosts require authentication.
 
 ## Use a published GHCR image
 
