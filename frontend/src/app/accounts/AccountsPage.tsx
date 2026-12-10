@@ -217,10 +217,10 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
   const [stats, setStats] = useState<AccountStats | null>(null)
   const [statsError, setStatsError] = useState(false)
   const [offset, setOffset] = useState(0)
-  const [pageSize, setPageSize] = useState(() => window.matchMedia('(max-width: 700px)').matches ? MOBILE_pageSize : DESKTOP_pageSize)
+  const [pageSize, setPageSize] = useState(() => window.matchMedia('(max-width: 700px)').matches ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 700px)')
-    const update = () => { setPageSize(media.matches ? MOBILE_pageSize : DESKTOP_pageSize); setOffset(0) }
+    const update = () => { setPageSize(media.matches ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE); setOffset(0) }
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
   }, [])

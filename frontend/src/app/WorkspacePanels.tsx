@@ -19,7 +19,7 @@ export function ProxyPage({ snapshot, preflight, readError, busy, language, onAc
       (probe.latency_ms ? ' · ' + probe.latency_ms + 'ms' : '') + (probe.exit_ip ? ' · ' + probe.exit_ip : '')
   }
   return <div className="page-stack">
-    <div className="section-toolbar"><div><span className="eyebrow">NETWORK / PROBES</span><p className="muted">{snapshot?.mode || '—'} · {nodes.length} nodes</p></div>
+    <div className="section-toolbar"><div><span className="eyebrow">{language === 'zh' ? '网络 / 探测' : 'NETWORK / PROBES'}</span><p className="muted">{snapshot?.mode || '—'} · {nodes.length} {language === 'zh' ? '个节点' : 'nodes'}</p></div>
       <div className="toolbar-actions">
         <button className="button button-quiet" type="button" disabled={busy} onClick={() => onAction('reload')}>{t(language, 'reload')}</button>
         <button className="button button-primary" type="button" disabled={busy} onClick={() => onAction('test')}>{busy ? t(language, 'checking') : t(language, 'test')}</button>
@@ -44,7 +44,7 @@ export function ProxyPage({ snapshot, preflight, readError, busy, language, onAc
     </section>
     <section className="surface">
       <div className="surface-heading"><div><h2>{language === 'zh' ? '节点运行状态' : 'Node runtime status'}</h2><p>{language === 'zh' ? '探测状态与业务运行健康分别展示' : 'Probe status and business runtime health are shown independently'}</p></div></div>
-      {!nodes.length ? <p className="empty-state">{t(language, 'noNodes')}</p> : <div className="table-wrap">
+      {!nodes.length ? <p className="empty-state">{!snapshot && !readError ? t(language, 'loading') : readError ? (language === 'zh' ? '无法获取节点数据' : 'Unable to load node data') : t(language, 'noNodes')}</p> : <div className="table-wrap" tabIndex={0} role="region" aria-label={language === 'zh' ? '代理节点列表' : 'Proxy nodes'}>
         <table className="data-table proxy-data-table"><thead><tr>
           <th>{t(language, 'node')}</th><th>{t(language, 'protocol')}</th><th>{t(language, 'backend')}</th>
           <th>{t(language, 'probe')}</th><th>{t(language, 'runtime')}</th><th>{t(language, 'latency')}</th>
@@ -97,8 +97,9 @@ export function ProxyPage({ snapshot, preflight, readError, busy, language, onAc
   </div>
 }
 
-export function MailboxPage({ pool, test, language, busy, dirty, onReload, onSave, onTest, onDataChange, onPathChange }: {
+export function MailboxPage({ pool, test, language, operation, busy, dirty, onReload, onSave, onTest, onDataChange, onPathChange }: {
   pool: MailboxPool | null; test: MailboxTest | null; language: Language; busy: boolean; dirty: boolean
+  operation: 'reload' | 'save' | 'test' | null
   onReload: () => void; onSave: () => void; onTest: () => void
   onDataChange: (value: string) => void; onPathChange: (value: string) => void
 }) {
@@ -111,14 +112,16 @@ export function MailboxPage({ pool, test, language, busy, dirty, onReload, onSav
         <textarea value={pool?.data || ''} disabled={busy || !pool} onChange={event => onDataChange(event.target.value)} spellCheck={false} autoComplete="off" /></label>
       <div className="mailbox-actions"><div className="toolbar-actions">
         <button className="button button-quiet" type="button" disabled={busy} onClick={onReload}>{t(language, 'loadPool')}</button>
-        <button className="button button-quiet" type="button" disabled={busy || !pool} onClick={onTest}>{busy ? t(language, 'checking') : t(language, 'testPool')}</button>
-      </div><button className="button button-primary" type="button" disabled={busy || !pool || !pool.data.trim()} onClick={onSave}>{busy ? t(language, 'saving') : t(language, 'savePool')}</button></div>
+        <button className="button button-quiet" type="button" disabled={busy || !pool} onClick={onTest}>{operation === 'test' ? t(language, 'checking') : t(language, 'testPool')}</button>
+      </div><button className="button button-primary" type="button" disabled={busy || !pool || !pool.data.trim()} onClick={onSave}>{operation === 'save' ? t(language, 'saving') : t(language, 'savePool')}</button></div>
     </section>
     {dirty && <p className="muted" role="status">{language === 'zh' ? '以下统计来自上次保存/加载的文件，不包含当前未保存的修改。' : 'Counts below reflect the last loaded/saved file, not the unsaved draft.'}</p>}
     <section className="metric-grid mailbox-metrics">
-      <Metric label={t(language, 'count')} value={pool?.count || 0} />
-      <Metric label={t(language, 'invalid')} value={pool?.invalid || 0} tone={pool?.invalid ? 'tone-bad' : ''} />
-      <Metric label={t(language, 'duplicates')} value={pool?.duplicates.length || 0} tone={pool?.duplicates.length ? 'tone-warn' : ''} />
+      {pool ? <>
+        <Metric label={t(language, 'count')} value={pool.count} />
+        <Metric label={t(language, 'invalid')} value={pool.invalid} tone={pool.invalid ? 'tone-bad' : ''} />
+        <Metric label={t(language, 'duplicates')} value={pool.duplicates.length} tone={pool.duplicates.length ? 'tone-warn' : ''} />
+      </> : <p className="empty-state" role="status">{operation === 'reload' ? t(language, 'loading') : language === 'zh' ? '尚未加载文件数据' : 'File data is not loaded'}</p>}
       {test && <Metric label={t(language, 'healthyMail')} value={test.healthy} tone="tone-good" />}
       {test && <Metric label={t(language, 'unhealthyMail')} value={test.unhealthy} tone={test.unhealthy ? 'tone-bad' : ''} />}
     </section>

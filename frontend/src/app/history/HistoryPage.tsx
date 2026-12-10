@@ -111,8 +111,8 @@ function AttemptList({ runId, attempts, language, databaseId }: {
   </div>
 }
 
-export function HistoryPage({ language, onNotice }: {
-  language: Language; onNotice: (notice: Notice) => void
+export function HistoryPage({ language, active = true, onNotice }: {
+  language: Language; active?: boolean; onNotice: (notice: Notice) => void
 }) {
   const [tab, setTab] = useState<'registration' | 'reauth'>('registration')
   const [offset, setOffset] = useState(0)
@@ -206,9 +206,10 @@ export function HistoryPage({ language, onNotice }: {
   }, [offset, onNotice, acceptDatabase])
 
   useEffect(() => {
+    if (!active) return
     if (tab === 'registration') void refreshRegistration()
     else void refreshReauth()
-  }, [tab, refreshRegistration, refreshReauth])
+  }, [active, tab, refreshRegistration, refreshReauth])
 
   const loadAttempts = useCallback(async (runId: number, nextOffset: number) => {
     const requestVersion = ++attemptRequestVersion.current
@@ -286,6 +287,12 @@ export function HistoryPage({ language, onNotice }: {
     }
   }
 
+  const closeDetail = (kind: 'run' | 'job', id: number) => {
+    if (kind === 'run') { setSelectedRun(null); ++attemptRequestVersion.current }
+    else { setSelectedJob(null); ++jobRequestVersion.current }
+    window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-history-' + kind + '="' + id + '"]')?.focus())
+  }
+
   const changeTab = (next: 'registration' | 'reauth') => {
     ++historyRequestVersion.current
     setTab(next)
@@ -324,7 +331,7 @@ export function HistoryPage({ language, onNotice }: {
             <td>{run.requested_count}</td><td>{run.processed_count}</td><td>{run.success_count}</td>
             <td>{run.failed_count}</td><td>{run.uncertain_count}</td><td>{run.postprocess_warning_count + run.registered_unsaved_count}</td>
             <td>{run.success_rate}%</td><td>{run.attempt_count}</td><td>{date(run.started_at, language)}</td>
-            <td><button className="button button-small" type="button" onClick={() => void openRun(run)}>{t(language, 'details')}</button></td>
+            <td><button className="button button-small" type="button" data-history-run={run.id} onClick={() => void openRun(run)}>{t(language, 'details')}</button></td>
           </tr>)}</tbody></table>
         </div> : <p className="empty-state">{t(language, 'emptyRuns')}</p>
       ) : reauthJobs.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={t(language, 'title')}>
@@ -336,23 +343,23 @@ export function HistoryPage({ language, onNotice }: {
           <td>#{job.id}</td><td><Pill value={job.status} language={language} /></td>
           <td>{job.requested_count}</td><td>{job.processed_count}</td><td>{job.success_count}</td><td>{job.failed_count}</td>
           <td>{date(job.started_at, language)}</td><td>{date(job.finished_at, language)}</td>
-          <td><button className="button button-small" type="button" onClick={() => void openJob(job)}>{t(language, 'details')}</button></td>
+          <td><button className="button button-small" type="button" data-history-job={job.id} onClick={() => void openJob(job)}>{t(language, 'details')}</button></td>
         </tr>)}</tbody></table>
       </div> : <p className="empty-state">{t(language, 'emptyJobs')}</p>}
-      <div className="pagination">
+      {total > 0 && <div className="pagination">
         <span>{t(language, 'total')} {total}</span>
         <div className="toolbar-actions">
           <button className="button button-quiet" type="button" disabled={offset === 0 || loading} onClick={() => { changeTab(tab); setOffset(Math.max(0, offset - PAGE_SIZE)) }}>{t(language, 'previous')}</button>
           <span>{t(language, 'page')} {Math.min(Math.floor(offset / PAGE_SIZE) + 1, pageCount)} / {pageCount}</span>
           <button className="button button-quiet" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => { changeTab(tab); setOffset(offset + PAGE_SIZE) }}>{t(language, 'next')}</button>
         </div>
-      </div>
+      </div>}
     </section>
 
     {selectedRun && <section className="surface history-detail" tabIndex={-1} ref={detailSection}>
       <div className="surface-heading">
         <div><h2>{language === 'zh' ? '注册批次' : 'Registration run'} #{selectedRun.id}</h2><p>{date(selectedRun.started_at, language)} · {selectedRun.status} · {t(language, 'attempts')}: {attemptTotal}</p></div>
-        <button className="button button-quiet" type="button" onClick={() => { setSelectedRun(null); attemptRequestVersion.current += 1 }}>{t(language, 'close')} ×</button>
+        <button className="button button-quiet" type="button" onClick={() => closeDetail('run', selectedRun.id)}>{t(language, 'close')} ×</button>
       </div>
       {selectedRun.error_message && <p className="attempt-error">{selectedRun.error_message}</p>}
       {attemptLoading ? <p className="empty-state">{t(language, 'loading')}</p>
@@ -374,10 +381,7 @@ export function HistoryPage({ language, onNotice }: {
     {selectedJob && <section className="surface history-detail" tabIndex={-1} ref={detailSection}>
       <div className="surface-heading">
         <div><h2>{language === 'zh' ? '重新登录任务' : 'Reauthentication job'} #{selectedJob.id}</h2><p>{date(selectedJob.started_at, language)} · {statusText(selectedJob.status, language)}</p></div>
-        <button className="button button-quiet" type="button" onClick={() => {
-          setSelectedJob(null)
-          jobRequestVersion.current += 1
-        }}>{t(language, 'close')} ×</button>
+        <button className="button button-quiet" type="button" onClick={() => closeDetail('job', selectedJob.id)}>{t(language, 'close')} ×</button>
       </div>
       <div className="detail-status-grid">
         <div><small>{t(language, 'requestedCount')}</small><strong>{selectedJob.requested_count}</strong></div>

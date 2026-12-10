@@ -51,7 +51,7 @@ export function OverviewPage({ status, statusText, logs, health, language, onNav
         <div className="progress-foot"><span>{completed} / {status.target || 0}</span><span>{statusText}</span></div>
         <div className="shortcut-grid">
           {actions.map(action => <button className="shortcut-card" key={action.page} type="button" onClick={() => onNavigate(action.page)}>
-            <span className="shortcut-mark">{action.mark}</span><strong>{action.title}</strong><small>{action.description}</small><span className="shortcut-arrow"><Icon name="external" /></span>
+            <span className="shortcut-mark"><Icon name={action.page} /></span><strong>{action.title}</strong><small>{action.description}</small><span className="shortcut-arrow"><Icon name="external" /></span>
           </button>)}
         </div>
       </section>
@@ -75,14 +75,14 @@ export function OverviewPage({ status, statusText, logs, health, language, onNav
   </div>
 }
 
-export function ConsolePage({ logs, language, onClear, onCopy }: {
-  logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => Promise<boolean>
+export function ConsolePage({ active = true, logs, language, onClear, onCopy }: {
+  active?: boolean; logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => Promise<boolean>
 }) {
   const [query, setQuery] = useState('')
   const [manualCopy, setManualCopy] = useState(false)
   const copyText = useRef<HTMLTextAreaElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
-  const followLogs = useRef(true)
+  const [following, setFollowing] = useState(true)
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return needle ? logs.filter(entry => entry.line.toLowerCase().includes(needle)) : logs
@@ -90,27 +90,31 @@ export function ConsolePage({ logs, language, onClear, onCopy }: {
   const lastVisibleSeq = filtered[filtered.length - 1]?.seq
   useEffect(() => {
     const terminal = terminalRef.current
-    if (terminal && followLogs.current) terminal.scrollTop = terminal.scrollHeight
-  }, [lastVisibleSeq])
+    if (terminal && active && following) terminal.scrollTop = terminal.scrollHeight
+  }, [active, following, lastVisibleSeq])
   return <section className="surface console-surface">
     <div className="console-toolbar">
       <SearchField value={query} onChange={setQuery} label={t(language, 'searchLogs')} />
       <div className="toolbar-actions">
         <button className="button button-quiet" type="button" onClick={() => { void onCopy(filtered).then(ok => { if (!ok) setManualCopy(true) }) }}>{t(language, 'copyLogs')}</button>
         <button className="button button-quiet" type="button" onClick={onClear}>{t(language, 'clearLogs')}</button>
+        {!following && <button className="button button-primary" type="button" onClick={() => {
+          setFollowing(true)
+          if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight
+        }}>{language === 'zh' ? '返回最新' : 'Jump to latest'}</button>}
       </div>
     </div>
     {manualCopy && <div className="manual-copy"><label>{language === 'zh' ? '手动复制日志' : 'Copy logs manually'}<textarea ref={copyText} readOnly value={filtered.map(entry => entry.line).join('\n')} /></label><button type="button" className="button button-quiet" onClick={() => copyText.current?.select()}>{language === 'zh' ? '全选' : 'Select all'}</button><button type="button" className="button button-quiet" onClick={() => setManualCopy(false)}>{language === 'zh' ? '关闭' : 'Close'}</button></div>}
     <div className="terminal" tabIndex={0} role="region" aria-label={t(language, 'logs')} ref={terminalRef} onScroll={() => {
       const terminal = terminalRef.current
-      if (terminal) followLogs.current = terminal.scrollHeight - terminal.scrollTop - terminal.clientHeight < 100
+      if (terminal) setFollowing(terminal.scrollHeight - terminal.scrollTop - terminal.clientHeight < 100)
     }}>
       {filtered.length ? filtered.map(entry => {
         const tone = entry.line.includes('[!]') ? 'log-error' : entry.line.toLowerCase().includes('warn') ? 'log-warn' : entry.line.includes('[+]') ? 'log-good' : ''
         return <div className={'terminal-line ' + tone} key={entry.seq}><span className="terminal-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span></div>
       }) : <div className="terminal-empty">{logs.length ? (language === 'zh' ? '没有匹配的日志' : 'No matching log messages') : t(language, 'noLogs')}</div>}
     </div>
-    <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}</span><span>{language === 'zh' ? '实时日志' : 'Live logs'}</span></div>
+    <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}{logs.length >= 2000 && (language === 'zh' ? ' · 最近 2000 条' : ' · last 2,000 kept')}</span><span>{language === 'zh' ? '实时日志' : 'Live logs'}</span></div>
   </section>
 }
 

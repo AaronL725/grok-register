@@ -202,7 +202,7 @@ a { color: inherit; text-decoration: none; }
 .shortcut-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 16px; }
 .shortcut-card { position: relative; display: grid; justify-items: start; gap: 7px; min-height: 88px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--glass); box-shadow: var(--rim), var(--shadow-control); color: var(--text); text-align: left; }
 .shortcut-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.shortcut-mark { color: var(--accent); font-size: 12px; font-weight: 900; letter-spacing: 1px; }
+.shortcut-mark { color: var(--accent); display: inline-flex; font-size: 12px; font-weight: 900; letter-spacing: 1px; }
 .shortcut-card strong { font-size: 12px; }
 .shortcut-card small { max-width: 90%; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .shortcut-arrow { position: absolute; right: 12px; top: 12px; color: var(--muted); }
@@ -224,7 +224,7 @@ a { color: inherit; text-decoration: none; }
 .activity-row { display: grid; grid-template-columns: 55px minmax(0,1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); color: var(--text); font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .activity-row:last-child { border-bottom: 0; }
 .activity-seq { color: var(--muted); }
-.empty-state { margin: 15px 0 4px; color: var(--muted); font-size: 12px; }
+.empty-state { margin: 15px 0 4px; color: var(--muted); font-size: var(--font-body); line-height: 1.6; }
 .section-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
 .section-toolbar .eyebrow { margin-bottom: 6px; }
 .dirty-count { color: var(--warn); font-size: 12px; }
@@ -368,7 +368,16 @@ a { color: inherit; text-decoration: none; }
   .button { padding-inline: 12px; }
   .surface-heading { flex-wrap: wrap; }
   .surface-heading > div { min-width: 0; }
-  .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .metric-card { padding: 10px; }
+  .metric-value { font-size: 24px; }
+  .metric-label { font-size: 11px; }
+  .terminal-line { grid-template-columns: 38px minmax(0,1fr); gap: 6px; }
+  .terminal { padding-inline: 9px; }
+  .repo-link-label { display: none; }
+  .shortcut-mark .ui-icon { width: 20px; height: 20px; }
+  .mailbox-textarea textarea { min-height: 165px; }
+  .account-mobile-card-head input { width: 18px; height: 18px; flex: 0 0 auto; }
   .config-grid { grid-template-columns: 1fr; }
   .config-field.is-wide, .config-control-wrap.is-wide { grid-column: auto; }
   .section-toolbar { align-items: flex-start; flex-direction: column; }
@@ -417,6 +426,7 @@ a { color: inherit; text-decoration: none; }
 .state-pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 20%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .account-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }
 .account-filters > .search-box { flex: 1 1 260px; }
+.account-date-error { flex-basis: 100%; font-size: 12px; }
 .advanced-filter-toggle { min-height: 40px; }
 .account-filter-grid { flex-basis: 100%; }
 .account-filter-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; width: 100%; margin-top: 5px; }
