@@ -118,7 +118,11 @@ export function HistoryPage({ language, onNotice }: {
   const [offset, setOffset] = useState(0)
   const [runs, setRuns] = useState<RegistrationRun[]>([])
   const [runTotal, setRunTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [listError, setListError] = useState('')
+  const [attemptError, setAttemptError] = useState('')
+  const [jobError, setJobError] = useState('')
+  const [jobLoading, setJobLoading] = useState(false)
   const [selectedRun, setSelectedRun] = useState<RegistrationRun | null>(null)
   const [attempts, setAttempts] = useState<RegistrationAttempt[]>([])
   const [attemptLoading, setAttemptLoading] = useState(false)
@@ -147,6 +151,7 @@ export function HistoryPage({ language, onNotice }: {
   const refreshRegistration = useCallback(async () => {
     const requestVersion = ++historyRequestVersion.current
     setLoading(true)
+    setListError('')
     try {
       const result = await api<{ items: RegistrationRun[]; total: number; database_id: string }>(
         '/api/jobs/history?limit=' + PAGE_SIZE + '&offset=' + offset,
@@ -155,11 +160,14 @@ export function HistoryPage({ language, onNotice }: {
       acceptDatabase(result.database_id)
       setRuns(result.items)
       setRunTotal(result.total)
-      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, offset - PAGE_SIZE))
+      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE))
       return result
     } catch (error) {
       if (requestVersion === historyRequestVersion.current) {
-        onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
+        setListError(error instanceof Error ? error.message : String(error))
+        setRuns([]); setReauthJobs([]); setRunTotal(0); setReauthTotal(0)
+        setSelectedRun(null); setSelectedJob(null)
+        ++attemptRequestVersion.current; ++jobRequestVersion.current
       }
     } finally {
       if (requestVersion === historyRequestVersion.current) setLoading(false)
@@ -169,6 +177,7 @@ export function HistoryPage({ language, onNotice }: {
   const refreshReauth = useCallback(async () => {
     const requestVersion = ++historyRequestVersion.current
     setLoading(true)
+    setListError('')
     try {
       const result = await api<{ items: ReauthJob[]; total: number; database_id: string }>(
         '/api/reauth/history?limit=' + PAGE_SIZE + '&offset=' + offset,
@@ -177,11 +186,14 @@ export function HistoryPage({ language, onNotice }: {
       acceptDatabase(result.database_id)
       setReauthJobs(result.items)
       setReauthTotal(result.total)
-      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, offset - PAGE_SIZE))
+      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE))
       return result
     } catch (error) {
       if (requestVersion === historyRequestVersion.current) {
-        onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
+        setListError(error instanceof Error ? error.message : String(error))
+        setRuns([]); setReauthJobs([]); setRunTotal(0); setReauthTotal(0)
+        setSelectedRun(null); setSelectedJob(null)
+        ++attemptRequestVersion.current; ++jobRequestVersion.current
       }
     } finally {
       if (requestVersion === historyRequestVersion.current) setLoading(false)
@@ -196,6 +208,7 @@ export function HistoryPage({ language, onNotice }: {
   const loadAttempts = useCallback(async (runId: number, nextOffset: number) => {
     const requestVersion = ++attemptRequestVersion.current
     setAttemptLoading(true)
+    setAttemptError('')
     try {
       const result = await api<{ items: RegistrationAttempt[]; total: number }>(
         '/api/jobs/history/' + runId + '/attempts?limit=' + PAGE_SIZE + '&offset=' + nextOffset + '&database_id=' + encodeURIComponent(databaseId.current),
@@ -207,7 +220,7 @@ export function HistoryPage({ language, onNotice }: {
       }
     } catch (error) {
       if (requestVersion === attemptRequestVersion.current) {
-        onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
+        setAttemptError(error instanceof Error ? error.message : String(error))
       }
     } finally {
       if (requestVersion === attemptRequestVersion.current) setAttemptLoading(false)
@@ -229,13 +242,15 @@ export function HistoryPage({ language, onNotice }: {
     const requestVersion = ++jobRequestVersion.current
     setSelectedJob(job)
     setSelectedRun(null)
+    setJobLoading(true)
+    setJobError('')
     try {
       const result = await api<{ job: ReauthJob }>('/api/reauth/jobs/' + job.id + '?database_id=' + encodeURIComponent(databaseId.current))
       if (requestVersion === jobRequestVersion.current) setSelectedJob(result.job)
     } catch (error) {
-      if (requestVersion === jobRequestVersion.current) {
-        onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
-      }
+      if (requestVersion === jobRequestVersion.current) setJobError(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (requestVersion === jobRequestVersion.current) setJobLoading(false)
     }
   }
 
@@ -292,8 +307,8 @@ export function HistoryPage({ language, onNotice }: {
         <button className={tab === 'registration' ? 'active' : ''} aria-pressed={tab === 'registration'} type="button" onClick={() => { if (tab !== 'registration') changeTab('registration') }}>{t(language, 'registration')}</button>
         <button className={tab === 'reauth' ? 'active' : ''} aria-pressed={tab === 'reauth'} type="button" onClick={() => { if (tab !== 'reauth') changeTab('reauth') }}>{t(language, 'reauth')}</button>
       </div>
-      {loading ? <p className="empty-state">{t(language, 'loading')}</p> : tab === 'registration' ? (
-        runs.length ? <div className="table-wrap">
+      {loading ? <p className="empty-state">{t(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{listError}</p> : tab === 'registration' ? (
+        runs.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={t(language, 'title')}>
           <table className="data-table history-table"><thead><tr>
             <th>{t(language, 'id')}</th><th>{t(language, 'status')}</th><th>{t(language, 'requested')}</th>
             <th>{t(language, 'processed')}</th><th>{t(language, 'succeeded')}</th><th>{t(language, 'failed')}</th>
@@ -307,7 +322,7 @@ export function HistoryPage({ language, onNotice }: {
             <td><button className="button button-small" type="button" onClick={() => void openRun(run)}>{t(language, 'details')}</button></td>
           </tr>)}</tbody></table>
         </div> : <p className="empty-state">{t(language, 'emptyRuns')}</p>
-      ) : reauthJobs.length ? <div className="table-wrap">
+      ) : reauthJobs.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={t(language, 'title')}>
         <table className="data-table history-table"><thead><tr>
           <th>{t(language, 'id')}</th><th>{t(language, 'status')}</th><th>{t(language, 'requested')}</th>
           <th>{t(language, 'processed')}</th><th>{t(language, 'succeeded')}</th><th>{t(language, 'failed')}</th>
@@ -336,7 +351,7 @@ export function HistoryPage({ language, onNotice }: {
       </div>
       {selectedRun.error_message && <p className="attempt-error">{selectedRun.error_message}</p>}
       {attemptLoading ? <p className="empty-state">{t(language, 'loading')}</p>
-        : attempts.length ? <>
+        : attemptError ? <p className="attempt-error" role="alert">{attemptError}</p> : attempts.length ? <>
           <AttemptList runId={selectedRun.id} attempts={attempts} language={language} databaseId={databaseId.current} />
           <div className="pagination">
             <span>{t(language, 'total')} {attemptTotal}</span>
@@ -367,7 +382,7 @@ export function HistoryPage({ language, onNotice }: {
       </div>
       {selectedJob.error_message && <p className="attempt-error">{selectedJob.error_message}</p>}
       <h3>{t(language, 'jobItems')}</h3>
-      {selectedJob.items?.length ? <div className="reauth-item-list">
+      {jobLoading ? <p className="empty-state">{t(language, 'loading')}</p> : jobError ? <p className="attempt-error" role="alert">{jobError}</p> : selectedJob.items?.length ? <div className="reauth-item-list">
         {selectedJob.items.map(item => <div className="reauth-item" key={item.account_id ?? item.email}>
           <strong>{item.email}</strong><Pill value={item.status} language={language} />
           {item.error_message && <small>{item.error_message}</small>}

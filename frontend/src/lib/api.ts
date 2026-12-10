@@ -17,6 +17,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const generation = sessionGeneration
   const response = await fetch(path, {
     ...init,
+    signal: init?.signal ?? ((!init?.method || init.method === 'GET') ? AbortSignal.timeout(15000) : undefined),
     cache: 'no-store',
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),

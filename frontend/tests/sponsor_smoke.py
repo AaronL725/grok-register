@@ -29,16 +29,16 @@ try:
                 const image = link?.querySelector('img');
                 if (!image?.complete || !image.naturalWidth) return null;
                 const rect = link.getBoundingClientRect();
-                const metrics = link.previousElementSibling;
-                const hero = metrics.previousElementSibling;
+                const section = link.closest('.sponsor-section');
+                const available = section.clientWidth - parseFloat(getComputedStyle(section).paddingLeft) - parseFloat(getComputedStyle(section).paddingRight);
                 return {
                     viewport: window.innerWidth,
                     href: link.href, target: link.target,
                     width: rect.width, height: rect.height,
                     naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
-                    heroWidth: hero.getBoundingClientRect().width,
+                    availableWidth: available,
                     left: rect.left, right: rect.right,
-                    positioned: hero.matches('.hero-panel') && metrics.matches('.metric-grid')
+                    positioned: section.previousElementSibling.matches('.activity-surface')
                 };
             """)
             if result and result["viewport"] == width:
@@ -49,7 +49,7 @@ try:
         assert result["href"] == "https://www.adspower.net/share/ZD0o6F", result
         assert result["target"] == "_blank" and result["positioned"], result
         assert (result["naturalWidth"], result["naturalHeight"]) == (2048, 240), result
-        assert result["width"] > 0 and abs(result["width"] - min(result["heroWidth"], 720)) < 1, result
+        assert result["width"] > 0 and abs(result["width"] - min(result["availableWidth"], 720)) < 1, result
         assert abs(result["height"] - result["width"] * 240 / 2048) < 1, result
         assert result["left"] >= 0 and result["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)

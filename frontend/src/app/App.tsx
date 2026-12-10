@@ -636,10 +636,9 @@ function OverviewPage({ status, logs, health, language, onNavigate }: {
     </section>
     <aside className="sponsor-section" aria-label={language === 'zh' ? '项目赞助' : 'Project sponsor'}>
       <span className="sponsor-label">{language === 'zh' ? '项目赞助' : 'Project sponsor'}</span>
-    <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
-      <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
-    </a>
-
+      <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
+        <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
+      </a>
     </aside>
   </div>
 }
@@ -774,7 +773,7 @@ function MailboxPage({ pool, test, language, busy, dirty, onReload, onSave, onTe
 }
 
 function ConsolePage({ logs, language, onClear, onCopy }: {
-  logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => void
+  logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => Promise<boolean>
 }) {
   const [query, setQuery] = useState('')
   const [manualCopy, setManualCopy] = useState(false)
@@ -794,7 +793,7 @@ function ConsolePage({ logs, language, onClear, onCopy }: {
     <div className="console-toolbar">
       <SearchField value={query} onChange={setQuery} label={t(language, 'searchLogs')} />
       <div className="toolbar-actions">
-        <button className="button button-quiet" type="button" onClick={() => { if (navigator.clipboard?.writeText) onCopy(filtered); else setManualCopy(true) }}>{t(language, 'copyLogs')}</button>
+        <button className="button button-quiet" type="button" onClick={() => { void onCopy(filtered).then(ok => { if (!ok) setManualCopy(true) }) }}>{t(language, 'copyLogs')}</button>
         <button className="button button-quiet" type="button" onClick={onClear}>{t(language, 'clearLogs')}</button>
       </div>
     </div>
@@ -1243,8 +1242,9 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
     try {
       await navigator.clipboard.writeText(entries.map(entry => entry.line).join('\n'))
       setNotice({ text: t(language, 'copied') })
+      return true
     } catch {
-      setNotice({ text: t(language, 'copyFailed'), error: true })
+      return false
     }
   }
 
@@ -1317,7 +1317,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}
           onDataChange={value => { setMailbox(previous => previous ? { ...previous, data: value } : previous); setMailboxTest(null); setMailboxDirty(true) }}
           onPathChange={value => { setMailbox(previous => previous ? { ...previous, path: value } : previous); setMailboxTest(null); setMailboxDirty(true) }} />}
-        {page === 'console' && <ConsolePage logs={logs} language={language} onClear={() => void clearLogs()} onCopy={entries => void copyLogs(entries)} />}
+        {page === 'console' && <ConsolePage logs={logs} language={language} onClear={() => void clearLogs()} onCopy={copyLogs} />}
         {page === 'accounts' && <AccountsPage language={language} busy={isBusy || saving} onNotice={notify} />}
         {page === 'history' && <HistoryPage language={language} onNotice={notify} />}
       </div>

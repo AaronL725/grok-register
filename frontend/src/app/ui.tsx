@@ -27,8 +27,18 @@ export function ThemePicker({ language }: { language: Language }) {
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   })
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const effective = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme
+      document.documentElement.dataset.theme = effective
+      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => {
+        meta.content = effective === 'dark' ? '#10131d' : '#f1f4f9'
+      })
+    }
+    apply()
     localStorage.setItem('grok_register_theme', theme)
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
   }, [theme])
   const zh = language === 'zh'
   return <select className="theme-picker" aria-label={zh ? '外观主题' : 'Appearance'} value={theme} onChange={event => setTheme(event.target.value as Theme)}>

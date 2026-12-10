@@ -212,7 +212,8 @@ export function AccountsPage({ language, busy, onNotice }: {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [listError, setListError] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [detail, setDetail] = useState<AccountDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -227,6 +228,7 @@ export function AccountsPage({ language, busy, onNotice }: {
   const refreshAccounts = useCallback(async () => {
     const requestVersion = ++accountRequestVersion.current
     setLoading(true)
+    setListError('')
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
       if (search) params.set('search', search)
@@ -255,10 +257,17 @@ export function AccountsPage({ language, busy, onNotice }: {
       void api<AccountStats>('/api/stats?database_id=' + encodeURIComponent(result.database_id)).then(summary => {
         if (requestVersion === accountRequestVersion.current) setStats(summary)
       }).catch(() => { if (requestVersion === accountRequestVersion.current) setStats(null) })
-      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, offset - PAGE_SIZE))
+      if (offset > 0 && offset >= result.total) setOffset(Math.max(0, Math.floor((result.total - 1) / PAGE_SIZE) * PAGE_SIZE))
     } catch (error) {
       if (requestVersion === accountRequestVersion.current) {
-        onNotice({ text: error instanceof Error ? error.message : String(error), error: true })
+        setItems([])
+        setTotal(0)
+        setSelected(new Set())
+        setStats(null)
+        ++detailRequestVersion.current
+        setDetail(null)
+        setDetailLoading(false)
+        setListError(error instanceof Error ? error.message : String(error))
       }
     } finally {
       if (requestVersion === accountRequestVersion.current) setLoading(false)
@@ -426,7 +435,7 @@ export function AccountsPage({ language, busy, onNotice }: {
         <div><h2>{label(language, 'title')}</h2><p>{label(language, 'description')}</p></div>
         <button className="button button-quiet" type="button" disabled={loading || actionBusy} onClick={() => void refreshAccounts()}>{label(language, 'refresh')}</button>
       </div>
-      <form className="account-filters" onSubmit={event => { event.preventDefault(); setSearch(searchDraft); setOffset(0); setSelected(new Set()) }}>
+      <form className="account-filters" onSubmit={event => { event.preventDefault(); if (searchDraft === search && offset === 0) void refreshAccounts(); else { setSearch(searchDraft); setOffset(0) }; setSelected(new Set()) }}>
         <SearchField value={searchDraft} onChange={setSearchDraft} label={label(language, 'searchPlaceholder')} />
         <button className="button button-primary" type="submit">{label(language, 'apply')}</button>
         <button className="button button-quiet" type="button" onClick={() => {
@@ -464,9 +473,9 @@ export function AccountsPage({ language, busy, onNotice }: {
           <button className="button button-primary" type="button" disabled={loading || !selected.size || selected.size > 200 || busy || reauth.running || reauthBusy} onClick={() => void startReauth()}>{reauthBusy && !reauth.running ? label(language, 'loading') : label(language, 'reauth')}</button>
         </div>
       </div>
-      {loading ? <p className="empty-state">{label(language, 'loading')}</p> : items.length ? <div className="table-wrap">
+      {loading ? <p className="empty-state">{label(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{language === 'zh' ? '列表加载失败：' : 'Could not load list: '}{listError}</p> : items.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label={label(language, 'title')}>
         <table className="data-table account-table"><thead><tr>
-          <th /><th>ID / Email</th><th>{label(language, 'provider')}</th><th>{label(language, 'registration')}</th>
+          <th /><th>{language === 'zh' ? 'ID / 邮箱' : 'ID / Email'}</th><th>{label(language, 'provider')}</th><th>{label(language, 'registration')}</th>
           <th>{label(language, 'authorization')}</th><th>{label(language, 'cpa')}</th><th>{label(language, 'local')} / {label(language, 'remote')}</th>
           <th>{label(language, 'created')}</th><th />
         </tr></thead><tbody>{items.map(account => <tr key={account.id}>
