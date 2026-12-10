@@ -14,8 +14,8 @@ OUTPUT.mkdir(exist_ok=True)
 
 def config_fixture():
     fields = (Path(__file__).resolve().parents[1] / "src/app/configFields.ts").read_text()
-    numbers = re.findall(r"number\('([^']+)',\s*'[^']*',\s*'[^']*',\s*(\d+),\s*(\d+)", fields)
-    config = {key: int(minimum) for key, minimum, _ in numbers}
+    numbers = re.findall(r"number\('([^']+)',\s*'[^']*',\s*'[^']*',\s*(\d+),\s*[^,)]+", fields)
+    config = {key: int(minimum) for key, minimum in numbers}
     config.update((key, False) for key in re.findall(r"toggle\('([^']+)'", fields))
     return config
 
