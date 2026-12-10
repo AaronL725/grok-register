@@ -631,7 +631,7 @@ function Workspace({ active, appearance, auth, language, setLanguage, onSignOut,
       </div>}
 
       <div className="page-content">
-        {active && page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={navigate} />}
+        {active && page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onCheck={() => void runHealthCheck(false)} onNavigate={navigate} />}
         {active && visitedPages.has('settings') && <div hidden={page !== 'settings'}><SettingsPage query={settingsQuery} onQueryChange={setSettingsQuery} config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}

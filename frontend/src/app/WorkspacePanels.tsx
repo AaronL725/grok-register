@@ -38,7 +38,7 @@ export function ProxyPage({ snapshot, preflight, readError, busy, language, onAc
         return <div className="source-card" key={key}>
           <strong>{key === 'subscription' ? (language === 'zh' ? '远端订阅' : 'Subscription') : (language === 'zh' ? '本地文件' : 'Local file')}</strong>
           <span>{source ? (source.supported || 0) + ' / ' + (source.total_lines || 0) : '—'}</span>
-          <small>{source ? [source.decoded_base64 ? 'Base64' : '', protocols, source.stale ? 'Last known good (stale)' : '', source.skipped ? 'Skipped: ' + source.skipped : '', source.error || ''].filter(Boolean).join(' · ') || 'OK' : '—'}</small>
+          <small>{source ? [source.decoded_base64 ? 'Base64' : '', protocols, source.stale ? (language === 'zh' ? '使用上次有效结果（已过期）' : 'Last known good (stale)') : '', source.skipped ? (language === 'zh' ? '已跳过：' : 'Skipped: ') + source.skipped : '', source.error || ''].filter(Boolean).join(' · ') || 'OK' : '—'}</small>
         </div>
       })}</div>
     </section>

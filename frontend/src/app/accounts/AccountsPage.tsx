@@ -481,7 +481,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
           setSearchDraft(''); setSearch(''); setFilters({ ...emptyFilters }); setDraftFilters({ ...emptyFilters }); setOffset(0); setSelected(new Set())
         }}>{label(language, 'reset')}</button>
         <button className="button button-quiet advanced-filter-toggle" type="button" aria-expanded={advancedOpen} aria-controls="account-advanced-filters" onClick={() => setAdvancedOpen(open => !open)}>
-          {language === 'zh' ? '高级筛选' : 'Advanced filters'}{Object.values(filters).filter(Boolean).length ? ' · ' + Object.values(filters).filter(Boolean).length : ''}{JSON.stringify(draftFilters) !== JSON.stringify(filters) ? ' *' : ''}
+          {language === 'zh' ? '高级筛选' : 'Advanced filters'}{Object.values(filters).filter(Boolean).length ? ' · ' + Object.values(filters).filter(Boolean).length : ''}{JSON.stringify(draftFilters) !== JSON.stringify(filters) ? (language === 'zh' ? ' · 待应用' : ' · Pending') : ''}
         </button>
         {invalidDateRange && <p className="validation-error account-date-error" role="alert">{language === 'zh' ? '开始日期不能晚于结束日期' : 'From date must not be after to date'}</p>}
         {advancedOpen && <div id="account-advanced-filters" className="account-filter-grid">
@@ -519,7 +519,7 @@ export function AccountsPage({ language, busy, active = true, onNotice }: {
       {loading ? <p className="empty-state">{label(language, 'loading')}</p> : listError ? <p className="attempt-error" role="alert">{language === 'zh' ? '列表加载失败：' : 'Could not load list: '}{listError}</p> : items.length ? <>
         <div className="account-mobile-list">{items.map(account => <article className="account-mobile-card" key={account.id}>
           <div className="account-mobile-card-head">
-            <input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} />
+            <label className="account-mobile-choice"><input type="checkbox" aria-label={(language === 'zh' ? '选择 ' : 'Select ') + account.email} checked={selected.has(account.id)} onChange={event => toggleAccount(account.id, event.target.checked)} /></label>
             <strong>#{account.id} · {account.email}</strong>
           </div>
           <div className="account-mobile-status"><StatePill value={account.registration_status} language={language} /><StatePill value={account.authorization_status} language={language} /></div>
