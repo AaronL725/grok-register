@@ -14,7 +14,7 @@ export GROK_REGISTER_SESSION_TTL_SECONDS=43200
 export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
 ```
 
-Authentication is disabled when `GROK_REGISTER_AUTH_PASSWORD` is empty. When enabled, every WebUI route and `/api/*` route requires a valid session except `/health`, the login page, and the login API.
+Leaving `GROK_REGISTER_AUTH_PASSWORD` empty preserves local no-auth mode. Configuring a non-local Host requires authentication; otherwise the service returns 503. When enabled, all WebUI APIs require a valid session except health, the login page and its static assets, authentication status, login and logout.
 
 ## Settings
 
@@ -30,7 +30,7 @@ Authentication is disabled when `GROK_REGISTER_AUTH_PASSWORD` is empty. When ena
 
 - Terminate HTTPS at the reverse proxy. Never expose `127.0.0.1:8092` directly.
 - Preserve the client `Host` header and set `X-Forwarded-Proto: https`.
-- Configure Uvicorn to trust proxy headers only from the local reverse proxy.
+- Trust forwarded headers only from explicitly identified local reverse proxies; do not use a wildcard. Compose defaults to 127.0.0.1; other trusted proxy sources require explicit administrator configuration via `GROK_REGISTER_FORWARDED_ALLOW_IPS`.
 - Add request rate limiting and access logging at the reverse proxy; the application does not provide distributed login throttling.
 
 ## Sessions and CSRF
@@ -38,7 +38,8 @@ Authentication is disabled when `GROK_REGISTER_AUTH_PASSWORD` is empty. When ena
 - Sessions are signed with HMAC-SHA256 and require no additional Python package.
 - Cookies are `HttpOnly` and `SameSite=Strict`, and become `Secure` on HTTPS requests.
 - State-changing requests still pass the same-origin Origin check.
-- Changing the password or `GROK_REGISTER_SESSION_SECRET` invalidates existing sessions immediately.
+- Changing the password or `GROK_REGISTER_SESSION_SECRET` invalidates existing sessions. Signing out revokes the current session on the server.
+- Sessions are held in single-process memory and require a new login after restart. Multiple Uvicorn workers or replicas sharing sessions are not supported.
 
 ## API
 
