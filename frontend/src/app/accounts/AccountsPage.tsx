@@ -4,7 +4,7 @@ import {
   type AccountDetail, type AccountListItem, type ReauthStatus,
 } from '../../lib/api'
 import { type Language } from '../configFields'
-import { SearchField } from '../ui'
+import { Metric, SearchField } from '../ui'
 
 type Notice = { text: string; error?: boolean }
 type AccountStats = { total: number; by_registration_status: Record<string, number>; by_authorization_status: Record<string, number>; database_id: string }
@@ -106,10 +106,6 @@ function stateLabel(value: string | null | undefined, language: Language): strin
     : value === 'failed' ? 'failed_state'
       : value as keyof typeof words.zh
   return key in words[language] ? words[language][key as keyof typeof words.zh] : value
-}
-
-function Metric({ label: title, value, tone = '' }: { label: string; value: number; tone?: string }) {
-  return <div className="metric-card"><span className="metric-label">{title}</span><strong className={'metric-value ' + tone}>{value.toLocaleString()}</strong></div>
 }
 
 function StatePill({ value, language }: { value: string; language: Language }) {

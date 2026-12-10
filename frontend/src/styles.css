@@ -114,7 +114,7 @@ a { color: inherit; text-decoration: none; }
 }
 .brand-lockup { display: flex; align-items: center; gap: 12px; padding: 0 9px 22px; }
 .brand-symbol { display: block; width: 42px; height: 42px; flex: 0 0 auto; object-fit: contain; filter: drop-shadow(0 4px 9px #315dd52b); }
-.brand-lockup strong { display: block; font-size: 12px; letter-spacing: 1.35px; font-weight: 800; }
+.brand-lockup strong { display: block; font-size: 12px; letter-spacing: .8px; font-weight: 800; }
 .brand-lockup small { display: block; color: var(--muted); margin-top: 5px; font-size: 12px; }
 .sidebar-rule { height: 1px; background: var(--line-soft); margin: 0 7px 27px; }
 .nav-caption { padding: 0 11px 10px; font-size: 12px; color: var(--muted); letter-spacing: 1.5px; font-weight: 800; }
@@ -176,7 +176,8 @@ a { color: inherit; text-decoration: none; }
 .page-content { min-height: 420px; }
 .page-stack { display: grid; gap: 17px; }
 .surface { min-width: 0; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); padding: 22px; }
-.surface-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+.surface-heading { min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+.surface-heading > div, .detail-modal-header > div { min-width: 0; overflow-wrap: anywhere; }
 .surface-heading h2 { margin: 0; color: var(--text); font-size: 17px; font-weight: 650; letter-spacing: -.35px; }
 .surface-heading p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .sponsor-section { display: grid; gap: 10px; justify-items: center; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel-soft); }
@@ -195,7 +196,7 @@ a { color: inherit; text-decoration: none; }
 .progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width .3s ease; }
 .progress-foot { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 12px; }
 .shortcut-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 21px; }
-.shortcut-card { position: relative; display: grid; justify-items: start; gap: 7px; min-height: 108px; padding: 15px; border: 1px solid var(--line-soft); border-radius: 16px; background: color-mix(in srgb, var(--text) 2%, transparent); color: var(--text); text-align: left; }
+.shortcut-card { position: relative; display: grid; justify-items: start; gap: 7px; min-height: 108px; padding: 15px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--glass); box-shadow: var(--rim), var(--shadow-control); color: var(--text); text-align: left; }
 .shortcut-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .shortcut-mark { color: var(--accent); font-size: 12px; font-weight: 900; letter-spacing: 1px; }
 .shortcut-card strong { font-size: 12px; }
@@ -403,7 +404,7 @@ a { color: inherit; text-decoration: none; }
 .pagination .toolbar-actions { gap: 12px; }
 .detail-modal::backdrop { background: rgba(20,30,48,.42); backdrop-filter: blur(8px); }
 .detail-modal { width: min(1040px,calc(100% - 32px)); max-height: min(92vh,1000px); color: var(--text); margin: auto; overflow: auto; padding: 23px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--panel); box-shadow: var(--shadow-float); }
-.detail-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 19px; }
+.detail-modal-header { min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 19px; }
 .detail-modal-header h2 { margin: 8px 0 0; color: var(--text); font-size: 18px; overflow-wrap: anywhere; }
 .detail-status-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 9px; margin-bottom: 18px; }
 .detail-status-grid > div { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; padding: 11px; border: 1px solid var(--line-soft); border-radius: var(--radius-control); background: color-mix(in srgb, var(--text) 2%, transparent); }
@@ -494,13 +495,8 @@ a { color: inherit; text-decoration: none; }
   transform: scale(.975);
 }
 .nav-mark, .nav-caption, .eyebrow, .terminal-seq, .cell-sub { font-size: 10px; }
-.brand-lockup strong { letter-spacing: .8px; }
 .data-table tbody tr:hover { background: var(--panel-soft); }
-.data-table th { font-size: 11px; }
-.data-table td strong { font-size: 12px; }
-.surface-heading, .detail-modal-header { min-width: 0; }
-.surface-heading > div, .detail-modal-header > div { min-width: 0; overflow-wrap: anywhere; }
-.metric-card .metric-value { overflow-wrap: anywhere; }
+
 .history-tabs button { min-width: 0; }
 .page-footer { overflow-wrap: anywhere; }
 @supports not (backdrop-filter: blur(1px)) {

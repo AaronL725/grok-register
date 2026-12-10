@@ -21,7 +21,7 @@ export function SearchField({ value, onChange, label }: {
   return <label className="search-box"><Icon name="search" /><input type="search" aria-label={label} placeholder={label} value={value} onChange={event => onChange(event.target.value)} /></label>
 }
 
-export function ThemePicker({ language }: { language: Language }) {
+export function useAppearance() {
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('grok_register_theme')
     return saved === 'light' || saved === 'dark' ? saved : 'system'
@@ -40,6 +40,10 @@ export function ThemePicker({ language }: { language: Language }) {
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
   }, [theme])
+  return { theme, setTheme }
+}
+
+export function ThemePicker({ language, theme, setTheme }: { language: Language } & ReturnType<typeof useAppearance>) {
   const zh = language === 'zh'
   return <select className="theme-picker" aria-label={zh ? '外观主题' : 'Appearance'} value={theme} onChange={event => setTheme(event.target.value as Theme)}>
     <option value="system">{zh ? '跟随系统' : 'System'}</option>
@@ -47,3 +51,11 @@ export function ThemePicker({ language }: { language: Language }) {
     <option value="dark">{zh ? '深色' : 'Dark'}</option>
   </select>
 }
+
+export function Metric({ label, value, tone = '' }: { label: string; value: number; tone?: string }) {
+  return <article className="metric-card">
+    <span className="metric-label">{label}</span>
+    <strong className={'metric-value ' + tone}>{value.toLocaleString()}</strong>
+  </article>
+}
+

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AUTH_REQUIRED_EVENT, advanceSessionGeneration, api, getAuthStatus, login as loginRequest, logout as logoutRequest, post, put,
   type AuthStatus, type Config, type ConfigValue, type HealthReport, type LogEntry,
@@ -9,9 +9,10 @@ import { configGroups, type ConfigField, type Language } from './configFields'
 import { AccountsPage } from './accounts/AccountsPage'
 import { HistoryPage } from './history/HistoryPage'
 import { LoginPage } from './LoginPage'
-import { BrandSymbol, Icon, SearchField, ThemePicker } from './ui'
+import { BrandSymbol, Icon, Metric, ThemePicker, useAppearance } from './ui'
+import { pageMeta, t, type Page } from './workspaceCopy'
+import { OverviewPage, ConsolePage, StatusBadge, taskStatusLabel } from './WorkspaceViews'
 
-type Page = 'overview' | 'settings' | 'proxy' | 'mailbox' | 'console' | 'accounts' | 'history'
 type Notice = { text: string; error?: boolean }
 type ConfigResponse = { ok: boolean; config: Config }
 type StatusResponse = TaskStatus & { ok: boolean }
@@ -23,109 +24,6 @@ type ProxyActionResponse = ProxySnapshot & { ok: boolean; result?: ProxyPrefligh
 const initialStatus: TaskStatus = {
   running: false, target: 0, success: 0, fail: 0, pending: 0,
   uncertain: 0, warnings: 0, cancelled: false,
-}
-
-const copy = {
-  zh: {
-    product: 'GROK REGISTER', subtitle: '本地自动化工作台',
-    overview: '总览', settings: '配置中心', proxy: '代理池', mailbox: '邮箱池', console: '运行日志',
-    accounts: '账号管理', history: '任务历史',
-    overviewTitle: '工作台总览', settingsTitle: '配置中心', proxyTitle: '代理网络', mailboxTitle: 'Outlook 邮箱池', consoleTitle: '运行日志',
-    accountsTitle: '账号管理', historyTitle: '任务历史',
-    overviewDesc: '查看任务状态、执行进度与系统检查结果。',
-    settingsDesc: '管理注册参数、邮箱服务、代理网络和后处理集成。',
-    proxyDesc: '查看节点探测、运行健康与出口状态，并执行注册路径预检。',
-    mailboxDesc: '维护 Outlook 邮箱凭据池，并在保存前测试 IMAP / Microsoft Graph。',
-    consoleDesc: '查看实时任务日志，支持搜索与复制。',
-    accountsDesc: '筛选账号、管理凭据记录，并执行重新登录与授权恢复。',
-    historyDesc: '查看注册批次、失败诊断、截图和重新登录历史。',
-    local: '仅本机控制台', idle: '待机', running: '运行中', maintenance: '维护操作中', stopped: '已停止',
-    target: '目标数量', success: '成功', failed: '失败', pending: '待恢复', uncertain: '结果不确定', warnings: '警告',
-    progress: '执行进度', quickActions: '快捷入口', latestActivity: '最新活动', activityDesc: '最近的注册活动记录', systemHealth: '依赖健康检查',
-    noActivity: '暂无活动记录', open: '打开', save: '保存修改', discard: '放弃修改', dirty: '项未保存',
-    saved: '配置已保存', noChanges: '没有需要保存的修改', start: '开始任务', stop: '停止任务',
-    staticCheck: '静态检查', onlineCheck: '联网检查', loading: '加载中…', loadFailed: '加载失败',
-    reload: '重新加载', test: '测试节点', preflight: '路径预检', noNodes: '没有可显示的代理节点',
-    source: '订阅源', node: '节点', protocol: '协议', backend: '后端', endpoint: '入口类型',
-    probe: '探测状态', runtime: '运行健康', latency: '延迟', exitIp: '出口 IP',
-    sessions: '并发', failures: '失败', cooldown: '冷却', lastError: '最近错误',
-    healthy: '正常', unhealthy: '异常', unavailable: '不可用', unknown: '未探测',
-    rotating: '旋转入口', fixed: '固定节点', noSamples: '暂无业务样本',
-    mailboxPath: '邮箱池文件', mailboxFormat: '每行格式：email----password----clientId----refreshToken----auto/imap/graph',
-    mailboxData: '邮箱账号列表', count: '账号数量', invalid: '无效记录', duplicates: '重复邮箱',
-    loadPool: '读取文件', savePool: '保存邮箱池', testPool: '测试邮箱池', healthyMail: '可用', unhealthyMail: '不可用',
-    testResults: '连接测试结果', imap: 'IMAP', graph: 'Graph', usable: '可用', notUsable: '不可用',
-    logs: '日志', searchLogs: '搜索日志内容…', copyLogs: '复制日志', clearLogs: '清空视图',
-    noLogs: '暂无日志', configGroups: '配置分组', error: '错误', warning: '警告',
-    healthReady: '检查通过', healthIssues: '存在需要处理的问题', healthNone: '尚未运行健康检查',
-    language: '语言', general: '基础设置', mail: '邮箱服务', grok2api: 'Grok2API 集成', cpa: 'CPA / OIDC 集成',
-    unsaved: '有未保存的修改', proxyActionFailed: '代理池操作失败', mailboxSaved: '邮箱池已保存',
-    mailboxTested: '邮箱池测试完成', preflightDone: '注册路径预检结果', preflightPassed: '注册路径预检通过', preflightFailed: '注册路径预检未通过',
-    reachable: '网络可达', notReachable: '网络不可达', cloudflareBlock: '检测到 Cloudflare 拦截', noJob: '当前没有运行中的任务',
-    stopSent: '已发送停止请求', copied: '日志已复制', copyFailed: '复制失败',
-    saving: '正在保存…', checking: '正在检查…', starting: '正在启动…',
-    configHint: '敏感配置以密码形式显示。保存时仅提交发生变化的字段。',
-    invalidNumbers: '数值配置必须是范围内的整数，修正后才能保存。',
-    healthSummary: '检查摘要', localOnly: 'LOCAL CONTROL PLANE',
-    logout: '退出登录', loginFailed: '登录失败', sessionExpired: '会话已过期，请重新登录', authChecking: '正在验证访问权限…',
-  },
-  en: {
-    product: 'GROK REGISTER', subtitle: 'Local automation workspace',
-    overview: 'Overview', settings: 'Configuration', proxy: 'Proxy pool', mailbox: 'Mailbox pool', console: 'Activity log',
-    accounts: 'Accounts', history: 'Task history',
-    overviewTitle: 'Workspace overview', settingsTitle: 'Configuration', proxyTitle: 'Proxy network', mailboxTitle: 'Outlook mailbox pool', consoleTitle: 'Activity log',
-    accountsTitle: 'Account management', historyTitle: 'Task history',
-    overviewDesc: 'Monitor task status, execution progress and system checks.',
-    settingsDesc: 'Manage registration, email, proxy and post-processing settings.',
-    proxyDesc: 'Inspect node probes, runtime health and exits; run registration-path preflight.',
-    mailboxDesc: 'Manage Outlook credentials and test IMAP / Microsoft Graph before saving.',
-    consoleDesc: 'Inspect live task logs, search messages and copy output.',
-    accountsDesc: 'Filter saved accounts and manage reauthentication and authorization recovery.',
-    historyDesc: 'Inspect registration runs, failure diagnostics, screenshots and reauthentication history.',
-    local: 'Local console only', idle: 'Idle', running: 'Running', maintenance: 'Maintenance', stopped: 'Stopped',
-    target: 'Target', success: 'Succeeded', failed: 'Failed', pending: 'Pending', uncertain: 'Uncertain', warnings: 'Warnings',
-    progress: 'Execution progress', quickActions: 'Quick access', latestActivity: 'Latest activity', activityDesc: 'Recent registration activity', systemHealth: 'Dependency health',
-    noActivity: 'No recent activity', open: 'Open', save: 'Save changes', discard: 'Discard changes', dirty: 'unsaved',
-    saved: 'Configuration saved', noChanges: 'There are no changes to save', start: 'Start task', stop: 'Stop task',
-    staticCheck: 'Static check', onlineCheck: 'Connectivity check', loading: 'Loading…', loadFailed: 'Load failed',
-    reload: 'Reload', test: 'Test nodes', preflight: 'Path preflight', noNodes: 'No proxy nodes to display',
-    source: 'Sources', node: 'Node', protocol: 'Protocol', backend: 'Backend', endpoint: 'Endpoint',
-    probe: 'Probe', runtime: 'Runtime health', latency: 'Latency', exitIp: 'Exit IP',
-    sessions: 'Sessions', failures: 'Failures', cooldown: 'Cooldown', lastError: 'Last error',
-    healthy: 'Healthy', unhealthy: 'Unhealthy', unavailable: 'Unavailable', unknown: 'Not probed',
-    rotating: 'Rotating gateway', fixed: 'Fixed node', noSamples: 'No business samples',
-    mailboxPath: 'Mailbox file', mailboxFormat: 'One row: email----password----clientId----refreshToken----auto/imap/graph',
-    mailboxData: 'Mailbox accounts', count: 'Accounts', invalid: 'Invalid rows', duplicates: 'Duplicate emails',
-    loadPool: 'Load file', savePool: 'Save pool', testPool: 'Test pool', healthyMail: 'Healthy', unhealthyMail: 'Unhealthy',
-    testResults: 'Connection results', imap: 'IMAP', graph: 'Graph', usable: 'Usable', notUsable: 'Unavailable',
-    logs: 'Logs', searchLogs: 'Search log messages…', copyLogs: 'Copy logs', clearLogs: 'Clear view',
-    noLogs: 'No logs yet', configGroups: 'Configuration groups', error: 'Error', warning: 'Warning',
-    healthReady: 'Checks passed', healthIssues: 'Some checks need attention', healthNone: 'No health check has been run',
-    language: 'Language', general: 'General', mail: 'Email services', grok2api: 'Grok2API integration', cpa: 'CPA / OIDC integration',
-    unsaved: 'You have unsaved changes', proxyActionFailed: 'Proxy pool operation failed', mailboxSaved: 'Mailbox pool saved',
-    mailboxTested: 'Mailbox pool test completed', preflightDone: 'Registration path preflight result', preflightPassed: 'Registration path preflight passed', preflightFailed: 'Registration path preflight failed',
-    reachable: 'Reachable', notReachable: 'Unreachable', cloudflareBlock: 'Cloudflare block detected', noJob: 'No registration job is running',
-    stopSent: 'Stop request sent', copied: 'Logs copied', copyFailed: 'Copy failed',
-    saving: 'Saving…', checking: 'Checking…', starting: 'Starting…',
-    configHint: 'Sensitive settings are masked. Only changed fields are submitted when saving.',
-    invalidNumbers: 'Numeric settings must be whole numbers within their allowed ranges.',
-    healthSummary: 'Check summary', localOnly: 'LOCAL CONTROL PLANE',
-    logout: 'Sign out', loginFailed: 'Sign-in failed', sessionExpired: 'Session expired. Please sign in again.', authChecking: 'Checking access…',
-  },
-} as const
-
-const pageMeta: Record<Page, { label: keyof typeof copy.zh; title: keyof typeof copy.zh; description: keyof typeof copy.zh; mark: string }> = {
-  overview: { label: 'overview', title: 'overviewTitle', description: 'overviewDesc', mark: '01' },
-  settings: { label: 'settings', title: 'settingsTitle', description: 'settingsDesc', mark: '02' },
-  proxy: { label: 'proxy', title: 'proxyTitle', description: 'proxyDesc', mark: '03' },
-  mailbox: { label: 'mailbox', title: 'mailboxTitle', description: 'mailboxDesc', mark: '04' },
-  console: { label: 'console', title: 'consoleTitle', description: 'consoleDesc', mark: '05' },
-  accounts: { label: 'accounts', title: 'accountsTitle', description: 'accountsDesc', mark: '06' },
-  history: { label: 'history', title: 'historyTitle', description: 'historyDesc', mark: '07' },
-}
-
-function t(language: Language, key: keyof typeof copy.zh): string {
-  return copy[language][key]
 }
 
 function errorMessage(error: unknown): string {
@@ -141,26 +39,6 @@ function invalidNumericFields(config: Config): ConfigField[] {
       || (field.min != null && value < field.min)
       || (field.max != null && value > field.max)
   })
-}
-
-function taskStatusLabel(status: TaskStatus, language: Language): string {
-  if (status.running) return t(language, 'running')
-  if (status.maintenance) return t(language, 'maintenance')
-  return status.cancelled ? t(language, 'stopped') : t(language, 'idle')
-}
-
-function StatusBadge({ status, language }: { status: TaskStatus; language: Language }) {
-  const label = taskStatusLabel(status, language)
-  return <span className={'status-badge ' + (status.running ? 'is-running' : status.maintenance ? 'is-maintenance' : '')}>
-    <span className="status-dot" />{label}
-  </span>
-}
-
-function Metric({ label, value, tone = '' }: { label: string; value: number; tone?: string }) {
-  return <article className="metric-card">
-    <span className="metric-label">{label}</span>
-    <strong className={'metric-value ' + tone}>{value.toLocaleString()}</strong>
-  </article>
 }
 
 function ConfigControl({ field, value, language, disabled, onChange }: {
@@ -586,63 +464,6 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   </div>
 }
 
-function OverviewPage({ status, logs, health, language, onNavigate }: {
-  status: TaskStatus; logs: LogEntry[]; health: HealthReport | null
-  language: Language; onNavigate: (page: Page) => void
-}) {
-  const completed = status.success + status.fail + status.pending + status.uncertain
-  const percent = status.target > 0 ? Math.min(100, completed / status.target * 100) : 0
-  const actions: Array<{ page: Page; title: string; description: string; mark: string }> = [
-    { page: 'settings', title: t(language, 'settings'), description: language === 'zh' ? '调整运行参数与集成配置' : 'Adjust runtime and integration settings', mark: 'CFG' },
-    { page: 'proxy', title: t(language, 'proxy'), description: language === 'zh' ? '查看代理节点与出口状态' : 'Inspect proxy nodes and exits', mark: 'NET' },
-    { page: 'mailbox', title: t(language, 'mailbox'), description: language === 'zh' ? '管理 Outlook 凭据与连通性' : 'Manage Outlook credentials and connectivity', mark: 'MAIL' },
-    { page: 'console', title: t(language, 'console'), description: language === 'zh' ? '查看实时执行日志' : 'Inspect live execution logs', mark: 'LOG' },
-  ]
-  return <div className="page-stack">
-    <section className="metric-grid">
-      <Metric label={t(language, 'target')} value={status.target} />
-      <Metric label={t(language, 'success')} value={status.success} tone="tone-good" />
-      <Metric label={t(language, 'failed')} value={status.fail} tone="tone-bad" />
-      <Metric label={t(language, 'pending')} value={status.pending} tone="tone-warn" />
-      <Metric label={t(language, 'uncertain')} value={status.uncertain} />
-      <Metric label={t(language, 'warnings')} value={status.warnings} tone="tone-warn" />
-    </section>
-    <div className="content-grid">
-      <section className="surface progress-surface">
-        <div className="surface-heading"><div><h2>{t(language, 'progress')}</h2><p>{t(language, 'quickActions')}</p></div><strong className="progress-percent">{Math.round(percent)}%</strong></div>
-        <div className="progress-track"><span style={{ width: percent + '%' }} /></div>
-        <div className="progress-foot"><span>{completed} / {status.target || 0}</span><span>{taskStatusLabel(status, language)}</span></div>
-        <div className="shortcut-grid">
-          {actions.map(action => <button className="shortcut-card" key={action.page} type="button" onClick={() => onNavigate(action.page)}>
-            <span className="shortcut-mark">{action.mark}</span><strong>{action.title}</strong><small>{action.description}</small><span className="shortcut-arrow"><Icon name="external" /></span>
-          </button>)}
-        </div>
-      </section>
-      <section className="surface health-surface">
-        <div className="surface-heading"><div><h2>{t(language, 'systemHealth')}</h2><p>{t(language, 'healthSummary')}</p></div><span className={'health-indicator ' + (health ? (health.ready ? 'good' : 'warn') : '')} /></div>
-        {!health ? <p className="empty-state">{t(language, 'healthNone')}</p> : <>
-          <div className="health-result"><strong>{health.ready ? t(language, 'healthReady') : t(language, 'healthIssues')}</strong><span>{health.error_count} {t(language, 'error')} · {health.warning_count} {t(language, 'warning')}</span></div>
-          <div className="health-list">{health.checks.map(check => <div className="health-row" key={check.key}>
-            <span className={'health-tag ' + check.status.toLowerCase()}>{check.status}</span><span>{check.name}</span><small>{check.message}</small>
-          </div>)}</div>
-        </>}
-      </section>
-    </div>
-    <section className="surface activity-surface">
-      <div className="surface-heading"><div><h2>{t(language, 'latestActivity')}</h2><p>{t(language, 'activityDesc')}</p></div><button className="text-button" type="button" onClick={() => onNavigate('console')}>{t(language, 'open')} <Icon name="external" /></button></div>
-      {logs.length ? <div className="activity-list">{logs.slice(-8).reverse().map(entry => <div className="activity-row" key={entry.seq}>
-        <span className="activity-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span>
-      </div>)}</div> : <p className="empty-state">{t(language, 'noActivity')}</p>}
-    </section>
-    <aside className="sponsor-section" aria-label={language === 'zh' ? '项目赞助' : 'Project sponsor'}>
-      <span className="sponsor-label">{language === 'zh' ? '项目赞助' : 'Project sponsor'}</span>
-      <a className="sponsor-banner" href="https://www.adspower.net/share/ZD0o6F" target="_blank" rel="sponsored noopener noreferrer">
-        <img src={new URL('../assets/adspower-banner.jpg', import.meta.url).href} width={2048} height={240} alt={language === 'zh' ? 'AdsPower 赞助广告（在新标签页打开）' : 'AdsPower sponsor (opens in a new tab)'} />
-      </a>
-    </aside>
-  </div>
-}
-
 function ProxyPage({ snapshot, preflight, busy, language, onAction }: {
   snapshot: ProxySnapshot | null; preflight: ProxyPreflightResult | null
   busy: boolean; language: Language
@@ -772,46 +593,8 @@ function MailboxPage({ pool, test, language, busy, dirty, onReload, onSave, onTe
   </div>
 }
 
-function ConsolePage({ logs, language, onClear, onCopy }: {
-  logs: LogEntry[]; language: Language; onClear: () => void; onCopy: (entries: LogEntry[]) => Promise<boolean>
-}) {
-  const [query, setQuery] = useState('')
-  const [manualCopy, setManualCopy] = useState(false)
-  const copyText = useRef<HTMLTextAreaElement>(null)
-  const terminalRef = useRef<HTMLDivElement>(null)
-  const followLogs = useRef(true)
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle ? logs.filter(entry => entry.line.toLowerCase().includes(needle)) : logs
-  }, [logs, query])
-  const lastVisibleSeq = filtered[filtered.length - 1]?.seq
-  useEffect(() => {
-    const terminal = terminalRef.current
-    if (terminal && followLogs.current) terminal.scrollTop = terminal.scrollHeight
-  }, [lastVisibleSeq])
-  return <section className="surface console-surface">
-    <div className="console-toolbar">
-      <SearchField value={query} onChange={setQuery} label={t(language, 'searchLogs')} />
-      <div className="toolbar-actions">
-        <button className="button button-quiet" type="button" onClick={() => { void onCopy(filtered).then(ok => { if (!ok) setManualCopy(true) }) }}>{t(language, 'copyLogs')}</button>
-        <button className="button button-quiet" type="button" onClick={onClear}>{t(language, 'clearLogs')}</button>
-      </div>
-    </div>
-    {manualCopy && <div className="manual-copy"><label>{language === 'zh' ? '手动复制日志' : 'Copy logs manually'}<textarea ref={copyText} readOnly value={filtered.map(entry => entry.line).join('\n')} /></label><button type="button" className="button button-quiet" onClick={() => copyText.current?.select()}>{language === 'zh' ? '全选' : 'Select all'}</button><button type="button" className="button button-quiet" onClick={() => setManualCopy(false)}>{language === 'zh' ? '关闭' : 'Close'}</button></div>}
-    <div className="terminal" ref={terminalRef} onScroll={() => {
-      const terminal = terminalRef.current
-      if (terminal) followLogs.current = terminal.scrollHeight - terminal.scrollTop - terminal.clientHeight < 100
-    }}>
-      {filtered.length ? filtered.map(entry => {
-        const tone = entry.line.includes('[!]') ? 'log-error' : entry.line.toLowerCase().includes('warn') ? 'log-warn' : entry.line.includes('[+]') ? 'log-good' : ''
-        return <div className={'terminal-line ' + tone} key={entry.seq}><span className="terminal-seq">{String(entry.seq).padStart(5, '0')}</span><span>{entry.line}</span></div>
-      }) : <div className="terminal-empty">{logs.length ? t(language, 'noActivity') : t(language, 'noLogs')}</div>}
-    </div>
-    <div className="terminal-footer"><span>{filtered.length} / {logs.length} {t(language, 'logs')}</span><span>{language === 'zh' ? '实时日志' : 'Live logs'}</span></div>
-  </section>
-}
-
 export function App() {
+  const appearance = useAppearance()
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('grok_register_lang') === 'en' ? 'en' : 'zh')
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
@@ -894,13 +677,15 @@ export function App() {
       onSubmit={(username, password) => void signIn(username, password)}
       busy={authBusy}
       error={authError}
+      appearance={appearance}
     />
   }
 
-  return <Workspace auth={auth} language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
+  return <Workspace appearance={appearance} auth={auth} language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
 }
 
-function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
+function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBusy }: {
+  appearance: ReturnType<typeof useAppearance>
   auth: AuthStatus; language: Language; setLanguage: (language: Language) => void
   onSignOut: () => Promise<void>; authBusy: boolean
 }) {
@@ -1282,7 +1067,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
             <button type="button" aria-pressed={language === 'zh'} aria-label="中文" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
             <button type="button" aria-pressed={language === 'en'} aria-label="English" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           </div>
-          <ThemePicker language={language} />
+          <ThemePicker language={language} {...appearance} />
           {auth.enabled && <button className="button button-quiet logout-button" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
           <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub <Icon name="external" /></a>
         </div>
@@ -1305,7 +1090,7 @@ function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
       </div>}
 
       <div className="page-content">
-        {page === 'overview' && <OverviewPage status={status} logs={logs} health={health} language={language} onNavigate={setPage} />}
+        {page === 'overview' && <OverviewPage status={status} statusText={statusText} logs={logs} health={health} language={language} onNavigate={setPage} />}
         {page === 'settings' && <SettingsPage config={config} dirty={dirty} language={language} disabled={isBusy || saving || configLoading || !configLoaded || mailboxBusy} saving={saving}
           loading={configLoading} loaded={configLoaded}
           onChange={changeConfig} onSave={() => void saveConfig()}

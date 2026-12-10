@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 
 import type { Language } from './configFields'
-import { BrandSymbol, ThemePicker } from './ui'
+import { BrandSymbol, ThemePicker, useAppearance } from './ui'
 
-export function LoginPage({ language, onLanguageChange, onSubmit, busy, error }: {
+export function LoginPage({ language, onLanguageChange, onSubmit, busy, error, appearance }: {
+  appearance: ReturnType<typeof useAppearance>
   language: Language
   onLanguageChange: (language: Language) => void
   onSubmit: (username: string, password: string) => void
@@ -32,7 +33,7 @@ export function LoginPage({ language, onLanguageChange, onSubmit, busy, error }:
           <button type="button" aria-pressed={language === 'en'} aria-label="English" className={language === 'en' ? 'active' : ''} onClick={() => onLanguageChange('en')}>EN</button>
         </div>
       </div>
-      <div className="login-appearance"><ThemePicker language={language} /></div>
+      <div className="login-appearance"><ThemePicker language={language} {...appearance} /></div>
       <span className="eyebrow">{zh ? '安全工作区' : 'Secure workspace'}</span>
       <h1>{zh ? '登录控制台' : 'Sign in to workspace'}</h1>
       <p className="login-description">
