@@ -329,3 +329,11 @@ test('brand and search use shared vector components', async () => {
   const api = await read('../src/lib/api.ts')
   assert.ok(api.includes('AbortSignal.timeout(15000)'))
 })
+
+test('session expiry preserves in-memory drafts without persisting credentials', async () => {
+  const app = await read('../src/app/App.tsx')
+  assert.ok(app.includes('preserveWorkspace'))
+  assert.ok(app.includes('<div hidden={!auth.authenticated}>'))
+  assert.ok(app.includes('if (!active) { setStatusConnected(false); setLogsConnected(false); return }'))
+  assert.ok(!app.includes('sessionStorage.setItem'))
+})

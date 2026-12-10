@@ -27,6 +27,7 @@ const initialStatus: TaskStatus = {
 }
 
 function errorMessage(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'TimeoutError') return 'Request timed out; the result may be unknown. Refresh before retrying.'
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -477,8 +478,8 @@ function AdsPowerDiagnostics({ language, enabled, disabled, kernelVersion, owned
   </div>
 }
 
-function ProxyPage({ snapshot, preflight, busy, language, onAction }: {
-  snapshot: ProxySnapshot | null; preflight: ProxyPreflightResult | null
+function ProxyPage({ snapshot, preflight, readError, busy, language, onAction }: {
+  snapshot: ProxySnapshot | null; preflight: ProxyPreflightResult | null; readError: string
   busy: boolean; language: Language
   onAction: (action: 'reload' | 'test' | 'preflight', nodeId?: string) => void
 }) {
@@ -499,6 +500,7 @@ function ProxyPage({ snapshot, preflight, busy, language, onAction }: {
         <button className="button button-primary" type="button" disabled={busy} onClick={() => onAction('test')}>{busy ? t(language, 'checking') : t(language, 'test')}</button>
       </div>
     </div>
+    {readError && <p className="attempt-error" role="alert">{language === 'zh' ? '代理数据未更新：' : 'Proxy data not updated: '}{readError}</p>}
     {snapshot?.error && <section className="surface proxy-manager-error">
       <strong>{t(language, 'loadFailed')}</strong><p>{snapshot.error}</p>
     </section>}
@@ -587,6 +589,7 @@ function MailboxPage({ pool, test, language, busy, dirty, onReload, onSave, onTe
         <button className="button button-quiet" type="button" disabled={busy || !pool} onClick={onTest}>{busy ? t(language, 'checking') : t(language, 'testPool')}</button>
       </div><button className="button button-primary" type="button" disabled={busy || !pool || !pool.data.trim()} onClick={onSave}>{busy ? t(language, 'saving') : t(language, 'savePool')}</button></div>
     </section>
+    {dirty && <p className="muted" role="status">{language === 'zh' ? '以下统计来自上次保存/加载的文件，不包含当前未保存的修改。' : 'Counts below reflect the last loaded/saved file, not the unsaved draft.'}</p>}
     <section className="metric-grid mailbox-metrics">
       <Metric label={t(language, 'count')} value={pool?.count || 0} />
       <Metric label={t(language, 'invalid')} value={pool?.invalid || 0} tone={pool?.invalid ? 'tone-bad' : ''} />
@@ -611,6 +614,8 @@ export function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('grok_register_lang') === 'en' ? 'en' : 'zh')
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
+  const [preserveWorkspace, setPreserveWorkspace] = useState(false)
+  const [workspaceKey, setWorkspaceKey] = useState(0)
   const [authError, setAuthError] = useState('')
   useEffect(() => {
     localStorage.setItem('grok_register_lang', language)
@@ -625,6 +630,7 @@ export function App() {
         const data = await getAuthStatus()
         if (!active) return
         advanceSessionGeneration()
+        if (data.authenticated) setPreserveWorkspace(true)
         setAuth(data)
         setAuthError('')
       } catch (error) {
@@ -653,6 +659,8 @@ export function App() {
     try {
       const data = await loginRequest(username, password)
       advanceSessionGeneration()
+      if (auth?.username && data.username && data.username !== auth.username) setWorkspaceKey(key => key + 1)
+      setPreserveWorkspace(true)
       setAuth(data)
     } catch (error) {
       setAuthError(errorMessage(error) || t(language, 'loginFailed'))
@@ -666,6 +674,8 @@ export function App() {
     try {
       const data = await logoutRequest()
       advanceSessionGeneration()
+      setPreserveWorkspace(false)
+      setWorkspaceKey(key => key + 1)
       setAuth(data)
       setAuthError('')
     } finally {
@@ -683,7 +693,7 @@ export function App() {
     </main>
   }
 
-  if (!auth.authenticated) {
+  if (!auth.authenticated && !preserveWorkspace) {
     return <LoginPage
       language={language}
       onLanguageChange={setLanguage}
@@ -694,10 +704,18 @@ export function App() {
     />
   }
 
-  return <Workspace appearance={appearance} auth={auth} language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
+  return <>
+    {!auth.authenticated && <LoginPage language={language} onLanguageChange={setLanguage}
+      onSubmit={(username, password) => void signIn(username, password)} busy={authBusy} error={authError} appearance={appearance} />}
+    <div hidden={!auth.authenticated}>
+      <Workspace key={workspaceKey} active={auth.authenticated} appearance={appearance} auth={auth}
+        language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
+    </div>
+  </>
 }
 
-function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBusy }: {
+function Workspace({ active, appearance, auth, language, setLanguage, onSignOut, authBusy }: {
+  active: boolean
   appearance: ReturnType<typeof useAppearance>
   auth: AuthStatus; language: Language; setLanguage: (language: Language) => void
   onSignOut: () => Promise<void>; authBusy: boolean
@@ -729,6 +747,8 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   const [health, setHealth] = useState<HealthReport | null>(null)
   const [proxy, setProxy] = useState<ProxySnapshot | null>(null)
   const [proxyPreflight, setProxyPreflight] = useState<ProxyPreflightResult | null>(null)
+  const [proxyReadError, setProxyReadError] = useState('')
+  const pollingProxy = useRef(false)
   const [mailbox, setMailbox] = useState<MailboxPool | null>(null)
   const [mailboxDirty, setMailboxDirty] = useState(false)
   const [savedMailboxPath, setSavedMailboxPath] = useState('')
@@ -813,8 +833,18 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   }, [])
 
   const refreshProxy = useCallback(async () => {
-    const data = await api<ProxyResponse>('/api/proxy-pool/status')
-    setProxy(data)
+    if (pollingProxy.current) return
+    pollingProxy.current = true
+    try {
+      const data = await api<ProxyResponse>('/api/proxy-pool/status')
+      setProxy(data)
+      setProxyReadError('')
+    } catch (error) {
+      setProxyReadError(errorMessage(error))
+      throw error
+    } finally {
+      pollingProxy.current = false
+    }
   }, [])
 
   const refreshMailbox = useCallback(async () => {
@@ -840,19 +870,22 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   }, [])
 
   useEffect(() => {
-    void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true }))
+    if (!active) { setStatusConnected(false); setLogsConnected(false); return }
+    if (!configLoaded || (!dirty.size && !mailboxDirty)) {
+      void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true }))
+    }
     void refreshStatus()
     void refreshLogs()
     const timer = window.setInterval(() => { void refreshStatus(); void refreshLogs() }, 1200)
     return () => window.clearInterval(timer)
-  }, [refreshConfig, refreshStatus, refreshLogs])
+  }, [active, refreshConfig, refreshStatus, refreshLogs])
 
   useEffect(() => {
-    if (page !== 'proxy') return
+    if (!active || page !== 'proxy') return
     void refreshProxy().catch(error => setNotice({ text: errorMessage(error), error: true }))
     const timer = window.setInterval(() => { void refreshProxy().catch(() => undefined) }, 5000)
     return () => window.clearInterval(timer)
-  }, [page, refreshProxy])
+  }, [active, page, refreshProxy])
 
   useEffect(() => {
     ++mailboxRequestVersion.current
@@ -864,11 +897,11 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
   }, [savedMailboxPath])
 
   useEffect(() => {
-    if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return
+    if (!active || page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return
     setMailboxBusy(true)
     void refreshMailbox().catch(error => setNotice({ text: errorMessage(error), error: true }))
       .finally(() => setMailboxBusy(false))
-  }, [page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
+  }, [active, page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
 
   const signOut = async () => {
     if ((dirty.size || mailboxDirty) && !window.confirm(language === 'zh' ? '退出登录将丢弃未保存的修改，继续？' : 'Signing out discards unsaved changes. Continue?')) return
@@ -1130,7 +1163,7 @@ function Workspace({ appearance, auth, language, setLanguage, onSignOut, authBus
           onChange={changeConfig} onSave={() => void saveConfig()}
           onDiscard={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }}
           onReload={() => { void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true })) }} />}
-        {page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
+        {page === 'proxy' && <ProxyPage snapshot={proxy} preflight={proxyPreflight} readError={proxyReadError} busy={proxyBusy || isBusy || saving} language={language} onAction={(action, nodeId) => void proxyAction(action, nodeId)} />}
         {page === 'mailbox' && mailboxError && <section className="surface"><p className="attempt-error">{mailboxError}</p><button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => void mailboxAction('reload')}>{t(language, 'loadPool')}</button>{mailboxRecovery && <button className="button button-quiet" type="button" disabled={mailboxBusy || isBusy || saving} onClick={() => { setMailbox(mailboxRecovery); setMailboxDirty(true); setMailboxError(''); setMailboxRecovery(null) }}>{language === 'zh' ? '编辑替换文件（不会自动保存）' : 'Edit replacement file (not saved automatically)'}</button>}</section>}
         {page === 'mailbox' && <MailboxPage pool={mailbox} test={mailboxTest} language={language} busy={mailboxBusy || isBusy || saving || dirty.has('outlook_accounts_file')} dirty={mailboxDirty}
           onReload={() => void mailboxAction('reload')} onSave={() => void mailboxAction('save')} onTest={() => void mailboxAction('test')}

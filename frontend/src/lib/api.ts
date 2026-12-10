@@ -17,7 +17,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const generation = sessionGeneration
   const response = await fetch(path, {
     ...init,
-    signal: init?.signal ?? ((!init?.method || init.method === 'GET') ? AbortSignal.timeout(15000) : undefined),
+    signal: init?.signal ?? ((!init?.method || init.method === 'GET')
+      ? AbortSignal.timeout(15000)
+      : ['/api/auth/login', '/api/auth/logout', '/api/start', '/api/stop', '/api/config', '/api/mailboxes/outlook'].includes(path)
+        ? AbortSignal.timeout(30000) : undefined),
     cache: 'no-store',
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -77,6 +80,7 @@ export async function postText(path: string, payload: unknown): Promise<string> 
   const generation = sessionGeneration
   const response = await fetch(path, {
     method: 'POST',
+    signal: AbortSignal.timeout(30000),
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
