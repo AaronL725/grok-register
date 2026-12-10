@@ -334,6 +334,7 @@ test('session expiry preserves in-memory drafts without persisting credentials',
   const app = await read('../src/app/App.tsx')
   assert.ok(app.includes('preserveWorkspace'))
   assert.ok(app.includes('<div hidden={!auth.authenticated}>'))
-  assert.ok(app.includes('if (!active) { setStatusConnected(false); setLogsConnected(false); return }'))
+  assert.ok(app.includes('++logRequestVersion.current'))
+  assert.ok(app.includes('++sessionRequestVersion.current'))
   assert.ok(!app.includes('sessionStorage.setItem'))
 })
