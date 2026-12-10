@@ -87,7 +87,7 @@ jobs:
         working-directory: frontend
         run: |
           python3 -m venv "$RUNNER_TEMP/webui-browser"
-          "$RUNNER_TEMP/webui-browser/bin/pip" install playwright==1.56.1
+          "$RUNNER_TEMP/webui-browser/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/webui-browser/bin/python" -m playwright install --with-deps firefox webkit
           npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/webui-preview.log 2>&1 &
           preview_pid=$!
