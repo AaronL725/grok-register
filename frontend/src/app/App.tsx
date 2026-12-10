@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AUTH_REQUIRED_EVENT, api, getAuthStatus, login as loginRequest, logout as logoutRequest, post, put,
+  AUTH_REQUIRED_EVENT, advanceSessionGeneration, api, getAuthStatus, login as loginRequest, logout as logoutRequest, post, put,
   type AuthStatus, type Config, type ConfigValue, type HealthReport, type LogEntry,
   type MailboxPool, type MailboxTest, type ProxyNode, type ProxyPreflightResult,
   type ProxySnapshot, type TaskStatus,
@@ -818,6 +818,94 @@ export function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState('')
+  useEffect(() => {
+    localStorage.setItem('grok_register_lang', language)
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
+  }, [language])
+
+  useEffect(() => {
+    let active = true
+    let retry: number | undefined
+    const check = async () => {
+      try {
+        const data = await getAuthStatus()
+        if (!active) return
+        advanceSessionGeneration()
+        setAuth(data)
+        setAuthError('')
+      } catch (error) {
+        if (!active) return
+        setAuthError(errorMessage(error))
+        retry = window.setTimeout(check, 2000)
+      }
+    }
+    void check()
+    return () => { active = false; window.clearTimeout(retry) }
+  }, [])
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      advanceSessionGeneration()
+      setAuth(previous => previous ? { ...previous, authenticated: false } : previous)
+      setAuthError(t(language, 'sessionExpired'))
+    }
+    window.addEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
+    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
+  }, [language])
+
+  const signIn = async (username: string, password: string) => {
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      const data = await loginRequest(username, password)
+      advanceSessionGeneration()
+      setAuth(data)
+    } catch (error) {
+      setAuthError(errorMessage(error) || t(language, 'loginFailed'))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  const signOut = async () => {
+    setAuthBusy(true)
+    try {
+      const data = await logoutRequest()
+      advanceSessionGeneration()
+      setAuth(data)
+      setAuthError('')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  if (auth === null) {
+    return <main className="login-shell">
+      <section className="login-card login-loading" aria-live="polite">
+        <div className="brand-symbol">GR<span>.</span></div>
+        <p>{authError ? (language === 'zh' ? '连接异常，正在重试…' : 'Connection unavailable. Retrying…') : t(language, 'authChecking')}</p>
+        {authError && <p className="login-error">{authError}</p>}
+      </section>
+    </main>
+  }
+
+  if (!auth.authenticated) {
+    return <LoginPage
+      language={language}
+      onLanguageChange={setLanguage}
+      onSubmit={(username, password) => void signIn(username, password)}
+      busy={authBusy}
+      error={authError}
+    />
+  }
+
+  return <Workspace auth={auth} language={language} setLanguage={setLanguage} onSignOut={signOut} authBusy={authBusy} />
+}
+
+function Workspace({ auth, language, setLanguage, onSignOut, authBusy }: {
+  auth: AuthStatus; language: Language; setLanguage: (language: Language) => void
+  onSignOut: () => Promise<void>; authBusy: boolean
+}) {
   const [page, setPage] = useState<Page>('overview')
   const [config, setConfig] = useState<Config>({})
   const [configLoaded, setConfigLoaded] = useState(false)
@@ -851,13 +939,6 @@ export function App() {
   const pollingLogs = useRef(false)
   const clearingLogs = useRef(false)
   const logRequestVersion = useRef(0)
-
-  const refreshAuth = useCallback(async () => {
-    const data = await getAuthStatus()
-    setAuth(data)
-    if (data.authenticated) setAuthError('')
-    return data
-  }, [])
 
   const refreshStatus = useCallback(async () => {
     if (pollingStatus.current) return
@@ -946,41 +1027,19 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem('grok_register_lang', language)
-    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
-  }, [language])
-
-  useEffect(() => {
-    void refreshAuth().catch(error => {
-      setAuth({ ok: false, enabled: true, authenticated: false })
-      setAuthError(errorMessage(error) || t(language, 'loginFailed'))
-    })
-  }, [language, refreshAuth])
-
-  useEffect(() => {
-    const handleUnauthorized = () => {
-      setAuth(previous => previous ? { ...previous, authenticated: false } : previous)
-      setAuthError(t(language, 'sessionExpired'))
-    }
-    window.addEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
-    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
-  }, [language])
-
-  useEffect(() => {
-    if (!auth?.authenticated) return
     void refreshConfig().catch(error => setNotice({ text: errorMessage(error), error: true }))
     void refreshStatus()
     void refreshLogs()
     const timer = window.setInterval(() => { void refreshStatus(); void refreshLogs() }, 1200)
     return () => window.clearInterval(timer)
-  }, [auth?.authenticated, refreshConfig, refreshStatus, refreshLogs])
+  }, [refreshConfig, refreshStatus, refreshLogs])
 
   useEffect(() => {
-    if (!auth?.authenticated || page !== 'proxy') return
+    if (page !== 'proxy') return
     void refreshProxy().catch(error => setNotice({ text: errorMessage(error), error: true }))
     const timer = window.setInterval(() => { void refreshProxy().catch(() => undefined) }, 5000)
     return () => window.clearInterval(timer)
-  }, [auth?.authenticated, page, refreshProxy])
+  }, [page, refreshProxy])
 
   useEffect(() => {
     ++mailboxRequestVersion.current
@@ -992,31 +1051,15 @@ export function App() {
   }, [savedMailboxPath])
 
   useEffect(() => {
-    if (!auth?.authenticated || page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return
+    if (page !== 'mailbox' || !configLoaded || mailbox || mailboxDirty || mailboxError || saving || mailboxBusy) return
     setMailboxBusy(true)
     void refreshMailbox().catch(error => setNotice({ text: errorMessage(error), error: true }))
       .finally(() => setMailboxBusy(false))
-  }, [auth?.authenticated, page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
-
-  const signIn = async (username: string, password: string) => {
-    setAuthBusy(true)
-    setAuthError('')
-    try {
-      const data = await loginRequest(username, password)
-      setAuth(data)
-    } catch (error) {
-      setAuthError(errorMessage(error) || t(language, 'loginFailed'))
-    } finally {
-      setAuthBusy(false)
-    }
-  }
+  }, [page, configLoaded, mailbox, mailboxDirty, mailboxError, saving, mailboxBusy, savedMailboxPath, refreshMailbox])
 
   const signOut = async () => {
     try {
-      const data = await logoutRequest()
-      setAuth(data)
-      setPage('overview')
-      setAuthError('')
+      await onSignOut()
     } catch (error) {
       setNotice({ text: errorMessage(error), error: true })
     }
@@ -1205,25 +1248,6 @@ export function App() {
     }
   }
 
-  if (auth === null) {
-    return <main className="login-shell">
-      <section className="login-card login-loading" aria-live="polite">
-        <div className="brand-symbol">GR<span>.</span></div>
-        <p>{t(language, 'authChecking')}</p>
-      </section>
-    </main>
-  }
-
-  if (!auth.authenticated) {
-    return <LoginPage
-      language={language}
-      onLanguageChange={setLanguage}
-      onSubmit={(username, password) => void signIn(username, password)}
-      busy={authBusy}
-      error={authError}
-    />
-  }
-
   const pageInfo = pageMeta[page]
   const statusText = taskStatusLabel(status, language)
 
@@ -1249,7 +1273,7 @@ export function App() {
             <button type="button" className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中</button>
             <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           </div>
-          {auth.enabled && <button className="button button-quiet" type="button" onClick={() => void signOut()}>{t(language, 'logout')}</button>}
+          {auth.enabled && <button className="button button-quiet" type="button" disabled={authBusy} onClick={() => void signOut()}>{t(language, 'logout')}</button>}
           <a className="repo-link" href="https://github.com/AaronL725/grok-register" target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </header>
