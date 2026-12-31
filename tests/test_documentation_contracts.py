@@ -18,7 +18,7 @@ def documentation_files():
     return sorted({
         *ROOT.glob("README*.md"),
         *ROOT.glob("docs/**/*.md"),
-        ROOT / "frontend" / "README.md",
+        *ROOT.glob("frontend/README*.md"),
     })
 
 
@@ -40,6 +40,23 @@ class DocumentationContractsTests(unittest.TestCase):
                 with self.subTest(document=str(document.relative_to(ROOT)), link=reference):
                     self.assertTrue(target.is_relative_to(ROOT), "link escapes repository")
                     self.assertTrue(target.is_file(), "broken local documentation link")
+
+    def test_bilingual_configuration_examples(self):
+        blocks = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
+        for topic in ("configuration", "proxy-pool", "adspower-cli"):
+            examples = []
+            for suffix in (".md", ".en.md"):
+                document = ROOT / "docs" / (topic + suffix)
+                configs = []
+                for index, raw in enumerate(blocks.findall(document.read_text(encoding="utf-8")), 1):
+                    with self.subTest(document=document.name, example=index):
+                        config = json.loads(raw)
+                        self.assertFalse(set(config) - set(DEFAULT_CONFIG))
+                        validate_config_structure(config)
+                        configs.append(config)
+                self.assertTrue(configs, document.name)
+                examples.append(configs)
+            self.assertEqual(examples[0], examples[1], msg=topic)
 
     def test_full_config_example_tracks_all_supported_keys(self):
         example = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))

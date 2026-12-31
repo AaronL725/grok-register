@@ -1,6 +1,18 @@
 # 依赖健康检查
 
+[项目首页](../README.md) · [English](health-check.en.md)
+
 Grok Register 提供统一的依赖健康报告，覆盖配置、浏览器运行环境、代理、邮箱服务、CPA 和 Grok2API。
+
+## 先选检查范围
+
+| 入口 | 回答的问题 |
+| --- | --- |
+| `GET /health` | Web 服务能否响应？ |
+| `check` | 本地依赖与配置是否就绪？ |
+| `check --connectivity` | 浏览器和已配置的服务能否按检查项连接？ |
+
+服务可达不代表任务一定能完成。若 WebUI 返回 409，请等当前任务或维护操作结束。
 
 ## CLI
 
@@ -21,7 +33,7 @@ python grok_register_ttk.py check --connectivity
 ## GUI 和 WebUI
 
 - GUI：点击“静态依赖检查”或“联网依赖检查”。
-- WebUI：点击顶部的 **Static check** 或 **Connectivity check**。
+- WebUI：在总览页展开“检查”，选择“静态检查”或“联网检查”。
 - API：向 `POST /api/health-check` 发送 `{"connectivity": false}` 执行静态检查，或发送 `{"connectivity": true}` 执行联网检查。
 
 API 仅允许同源 WebUI 请求，响应包含 `Cache-Control: no-store`。注册任务或其他维护操作运行期间，检查请求会被拒绝。

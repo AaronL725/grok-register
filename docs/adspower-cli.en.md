@@ -1,5 +1,12 @@
 # Optional standalone AdsPower CLI integration (experimental)
 
+[Project home](../README.en.md) · [简体中文](adspower-cli.md)
+
+> [!WARNING]
+> This integration is off by default. Recorded tests found that the standalone CLI HTTP API accepted unauthenticated requests. Keep it private. WebUI login only protects this project’s own UI and API.
+
+The guide describes supported features first. Historical findings at the end apply to the versions and environments tested.
+
 This opt-in feature provides diagnostics, a user-confirmed CLI installer and runtime controls, an existing-profile catalog, manual owned-page acceptance, and optional batch-registration profile leasing. It is disabled by default and adds no dependencies to the default Docker image.
 
 Save settings in the AdsPower CLI section of the WebUI and manually refresh the diagnostics. The server checks whether the official executable is on PATH or in the dedicated installation directory and whether the `ADS_API_KEY` environment variable is nonempty. Neither the secret nor the executable path is returned. Never store the secret in JSON or commit it to GitHub. Presence of both prerequisites does not establish a runtime connection.
@@ -34,6 +41,8 @@ The batch integration is off until these settings are saved and `ADS_API_KEY` is
   "proxy_mode": "direct"
 }
 ```
+
+The profile identifiers above are placeholders. Structural validation does not verify that profiles exist.
 
 Runtime behavior:
 
@@ -78,37 +87,6 @@ Run `python -m scripts.adspower_study status` to check the already-running Local
 
 A separate manual-only `adspower-live-acceptance.yml` is provided for real runtime startup and a read-only account catalog check. It requires `ADS_API_KEY` in the repository's `adspower-acceptance` GitHub Environment and manual authorization. Only fixed diagnostic categories are printed; profile details and raw vendor responses are not uploaded. GitHub requires `workflow_dispatch` to exist on the default branch before manual triggering. Never inject the real secret into PR CI. Passing offline CI does not constitute live account acceptance.
 
-## Live-test report findings (2026-12-08)
-
-The Linux VM reproduced npm TLS-chain errors behind an intercepting proxy. The installer and standalone CLI now forward only allowlisted certificate/proxy settings (notably `NODE_EXTRA_CA_CERTS` and `NODE_USE_ENV_PROXY`), never `NODE_OPTIONS`, app secrets or npm tokens. npm version lookup requires an explicit click. Failures map to fixed, sanitized error categories rather than returning arbitrary vendor output.
-
-`ERROR - ERR` and `ERROR - INVALID` demonstrate a vendor startup rejection but do **not** establish that the API key is revoked: the upstream message admits either an invalid login state or an incorrect key. The vendor states its standalone CLI does not share the desktop client's local caches or kernels. A green Local API indicator on a Mac does not establish that a separate Linux CLI is authenticated, although official API-key headless mode can work on multiple devices. Verify the test machine's authorized account, key, permissions, egress IP, clock and trusted CA before seeking vendor support about the specific rejection.
-
-**Key at rest:** the official CLI may itself write the API key in plaintext to vendor-managed `.adspowerCli` store/PID files. Our runtime uses an isolated 0700 HOME but cannot promise the vendor avoids persistent secrets. Use a trusted service user/container. Do **not** modify individual vendor store fields: doing so may break lifecycle operations. Stop the runtime using the vendor command and only then remove the isolated runtime directory when it is no longer needed.
-
-The official Local API limit is **1 request/second**; its global one-second throttle is intentional. The `/status` endpoint checks reachability only, returning `authenticated: null`, `profile_permission: not_checked`, not an authentication failure. Successfully listing profiles verifies more than transport reachability. Management capacity fields are metadata rather than evidence of account entitlement. Upstream npm dependency warnings should be addressed by the vendor and audited in trusted deployments; pin an actually tested image digest instead of relying on the optional Sidecar's moving `latest` tag.
-
-## Cleanup after a failed start (2026-12-08)
-
-The vendor CLI can leave a detached Node child following a rejected cloud authentication, even when no Local API is listening. After failed startup, the project asks the official `ads stop` command to clean up **only when the child PID in the isolated HOME's vendor state file is verifiably running from this project's managed package directory**. The explicit stop action also permits this cleanup. To avoid signaling an unrelated process after PID reuse, automatic cleanup is only attempted when the Linux `/proc` command line proves the child belongs to this managed runtime. Corrupt vendor state, changed internal formats or an unverifiable process leave cleanup to an administrator; do not repeatedly start the CLI after `runtime_cleanup_failed` / `runtime_cleanup_unverified`. An unreachable WebUI runtime now reports `authenticated: null`, not that the API key has been rejected.
-
-## Third live retest and authentication boundaries (2026-12-08)
-
-The PR #136 live-test report verified failed-start cleanup, unknown authentication state when the runtime is unreachable, and favicon routing. It recorded 590 tests passed, 10 skipped and zero failures. Vendor runtime startup remains rejected; successful cleanup is not successful authentication.
-
-- A desktop Local API response of `code: 0` with security verification disabled demonstrates an existing logged-in session and a reachable interface, not validation of the supplied key. See the [official API overview](https://localapi-doc-en.adspower.com/docs/Rdw7Iu). Treat keys pasted into conversations, reports or shared files as potentially exposed; rotate them using the official account controls rather than reusing old values.
-- The official [CLI documentation](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD) supports `ADS_API_KEY` and does not require a prior `ads login` command. The report observed a credential-store message mentioning `ads login` in npm 2.1.7, but no corresponding help entry. The public GitHub main package manifest still identifies 2.1.6. This does not establish that standalone CLI startup requires a desktop session or D-Bus/keyring. Ask the vendor to clarify release provenance and which feature owns that message; do not modify vendor authentication code or copy session files.
-- The test VM could not connect directly and used a TLS-intercepting proxy. HTTP 200 proves receipt of an HTTP response, not equivalence to the intended authentication path. Manual calls to undocumented endpoints are not equivalent to official CLI requests. A super-admin role alone does not prove entitlement to every product or runtime.
-- Live acceptance remains outstanding. Supply AdsPower support with sanitized CLI, OS and Node versions, failure time, error category and network context, and ask about standalone runtime entitlement, release provenance and credential-store requirements. Do not send the key, disable TLS verification or modify internal vendor authentication state. No alternative login or authentication bypass is implemented by this project.
-
-## macOS standalone runtime report and security verification (2026-12-08)
-
-The latest report observed that standalone CLI 2.1.7 on macOS arm64 could start, but the read-only profile catalog returned code 0 for correct, incorrect and absent Authorization headers. The real desktop App, with security verification enabled, accepted the correct key and rejected a mismatched key. These are different authentication paths: reachability, an exit code or a successful read-only response does not establish cloud authentication. Direct calls to internal endpoints are not equivalent to actual runtime requests; the proposed regional mismatch remains unverified. Earlier version comparisons also clarified that the login message belongs to a separate client authorization mode, not a prerequisite for ordinary standalone CLI usage.
-
-Before returning catalog metadata or running the manually selected owned-page test, the project now requires explicit rejection of both missing and incorrect credentials by the same read-only loopback endpoint and a valid response with the configured credential. If either negative control succeeds or the rejection cannot be verified, the project refuses to proceed. Negative responses are never returned to the UI or logged. Probes obey the existing one-request-per-second limit. This checks local endpoint enforcement only; it does not prove cloud authentication or account entitlement, and cannot replace vendor-side access control. Do not expose management endpoints to the internet or use undocumented startup options, internal endpoints or client credentials to circumvent verification.
-
-The report reused an existing App browser kernel; independent kernel installation remains incomplete and is not full Linux acceptance. This change does not expand platform support, automated profile management, third-party signups or internal vendor authentication.
-
 ## Safe GitHub Actions live acceptance (manual only)
 
 The public repository provides [AdsPower live runtime acceptance](https://github.com/AaronL725/grok-register/actions/workflows/adspower-live-acceptance.yml), but authenticated acceptance does not run in ordinary PR CI. A repository administrator must explicitly start it:
@@ -121,12 +99,6 @@ The public repository provides [AdsPower live runtime acceptance](https://github
 **Credential note:** The vendor CLI may temporarily write the key to its own state files, and the GitHub-hosted runner and vendor are separate trust domains. Rotate/revoke the testing key and delete the unused environment secret afterward. Committing a key to a public repository is not safe even if the commit is subsequently deleted; never do so.
 
 
-## GitHub-hosted live result and standalone CLI security verification (2026-12-09)
-
-[Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) successfully installed and started the official `adspower-browser@2.1.7` on GitHub-hosted Ubuntu 24.04 / Node.js 22. However, the read-only profile catalog accepted a request **without** an Authorization header. The verifier failed closed with `authentication_not_enforced` at the first negative control; subsequent incorrect-key and valid-key controls were not run, and browser-kernel readiness was not tested. This is neither proof of cloud authentication nor proof of an invalid credential or complete integration acceptance.
-
-The [official Local API overview](https://localapi-doc-en.adspower.com/docs/Rdw7Iu) identifies security verification as a separate switch, and the [2025-09-26 vendor release notes](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26) describe how existing accounts previously defaulted to it being disabled. The [official standalone CLI entrypoint](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts) and published commands do not document an option for enabling it in a standalone runtime, which does not share the desktop client's local runtime files. **Do not assume toggling the desktop setting configures the standalone CLI, and do not remove application-side security checks to make tests pass.** [Issue #138](https://github.com/AaronL725/grok-register/issues/138) records the verified evidence and vendor questions. Repeat the opt-in read-only live acceptance only after the vendor confirms a supported secure standalone configuration.
-
 ## Optional isolated CLI read-only catalog (explicit opt-in)
 
 The GitHub Actions [credential-control run](https://github.com/AaronL725/grok-register/actions/runs/48108198890) verified that the standalone Local API accepts absent, invalid and configured Authorization headers after successful startup. The independent [no-secret bootstrap experiment](https://github.com/AaronL725/grok-register/actions/runs/48109113970) showed that a structurally similar all-zero test key instead causes CLI startup to exit 1 without a confirmed running service. These are **different security layers**; the latter is not proof of a specific vendor cloud-auth error.
@@ -138,22 +110,6 @@ A separate, **disabled-by-default**, opt-in setting `adspower_managed_cli_readon
 Setup: enable `adspower_enabled`, install and start the CLI with the existing explicit local admin controls, then enable `adspower_managed_cli_readonly` in the WebUI and save. Click "Check runtime and existing profiles". If ownership or bootstrap state cannot be proven, the API refuses the request rather than falling back to raw unauthenticated HTTP. Do not confuse the label `managed_cli_local_process` with cloud authorization.
 
 The manual Actions acceptance workflow additionally checks `ads get-browser-list` using the official CLI and validates only that its structured response is present before performing the existing strict HTTP negative/positive controls. The raw CLI catalog remains private on the ephemeral runner and is destroyed during cleanup. The CLI catalog check is a *separate* signal and cannot make failed HTTP security verification pass.
-
-
-## Real browser and CDP owned-page acceptance (2026-12-09)
-
-The latest manual [Actions #48111018418](https://github.com/AaronL725/grok-register/actions/runs/48111018418) confirmed that official CLI 2.1.7 starts on Ubuntu and runs `ads get-browser-list`. Its HTTP Local API still accepted a random incorrect Key, so the strict request-authentication check failed. Previous workflows never actually launched a browser kernel or attached to CDP, and must not be described as real browser acceptance.
-
-A **disabled-by-default, manually selected, single-profile** browser smoke test is now available:
-
-1. On a trusted, dedicated Linux host enable and save `adspower_enabled`, `adspower_managed_cli_readonly`, `adspower_managed_cli_owned_page`, and a single existing test profile ID under `adspower_profile_ids`. Directory access and actual browser smoke are separate opt-ins.
-2. If required, save a Chrome major kernel version matching that profile under `adspower_kernel_version` (for example 157). Start the managed CLI and click **Confirm Chrome kernel install**. This calls the official `ads download-kernel` with a bounded timeout and requires the final `completed` state; 100% downloaded does not mean fully installed. No profile or fingerprint is created or changed.
-3. Refresh existing profiles and click **Test owned page** on the saved ID. The application verifies same-user private Linux runtime ownership and matching bootstrap credentials, checks that the selected profile is not already open, runs official `ads open-browser` for **one** profile, validates the loopback-only CDP WebSocket, opens a self-authored `data:` page through DrissionPage, verifies its content, then invokes `ads close-browser`. Browser startup can affect the profile's local session state, so use a dedicated test profile.
-4. The same explicit operations are available under the service account through `python -m scripts.adspower_study kernel-install 157 --confirm` and `python -m scripts.adspower_study smoke <saved-profile-id> --confirm`.
-
-For **manual GitHub Actions** testing, add `ADS_ACCEPTANCE_PROFILE_ID` privately under Settings → Environments → `adspower-acceptance` → Environment secrets, alongside `ADS_API_KEY`. Run the workflow on `main` with `authorized` and `run_owned_browser_smoke` checked; optionally set `download_kernel` and an exact matching `kernel_version`. The workflow opens only that existing selected profile, uses Playwright to verify a self-authored `data:` page over loopback CDP, and closes the profile; it never uploads catalog details, CDP addresses, keys or page contents. The GitHub-hosted runner is ephemeral and the kernel may need downloading again each run.
-
-**Interpretation:** `Owned browser/CDP smoke: PASS` is evidence of a real browser/CDP session for this one test profile on that runner, **not** evidence of third-party site automation or vendor per-request HTTP Key enforcement. The separate strict HTTP verification may still fail and mark the overall job red. An offline CI pass does not establish that kernel and CDP live tests have passed. No connection to third-party registrations, anti-abuse evasion or profile rotation is added.
 
 
 ## Optional manual browser session management (separate from registration)
@@ -253,3 +209,60 @@ This isolated sandbox is separate from third-party registration, which uses the 
 ## Automatic owned sandbox live acceptance
 
 `AdsPower owned sandbox acceptance (automatic)` runs when changes to the owned browser sandbox, its CLI runtime, Docker image or dependency files reach `main`. It reuses `ADS_API_KEY` and the single dedicated test `ADS_ACCEPTANCE_PROFILE_ID` from the existing `adspower-acceptance` Environment. Chrome kernel 157 is the default; the Environment variable `ADS_ACCEPTANCE_KERNEL_VERSION` can override it. Existing Environment approval rules still apply. Automatic and manual acceptance share a concurrency group. The automatic job tests only the owned loopback sandbox and the selected profile's lifecycle; it does not run third-party registration tasks. The original manual workflow and separate vendor HTTP authentication check remain unchanged. Missing credentials, incompatible kernels or failed tests do not count as passes.
+
+<details>
+<summary>Historical test reports · December 2026</summary>
+
+## Live-test report findings (2026-12-08)
+
+The Linux VM reproduced npm TLS-chain errors behind an intercepting proxy. The installer and standalone CLI now forward only allowlisted certificate/proxy settings (notably `NODE_EXTRA_CA_CERTS` and `NODE_USE_ENV_PROXY`), never `NODE_OPTIONS`, app secrets or npm tokens. npm version lookup requires an explicit click. Failures map to fixed, sanitized error categories rather than returning arbitrary vendor output.
+
+`ERROR - ERR` and `ERROR - INVALID` demonstrate a vendor startup rejection but do **not** establish that the API key is revoked: the upstream message admits either an invalid login state or an incorrect key. The vendor states its standalone CLI does not share the desktop client's local caches or kernels. A green Local API indicator on a Mac does not establish that a separate Linux CLI is authenticated, although official API-key headless mode can work on multiple devices. Verify the test machine's authorized account, key, permissions, egress IP, clock and trusted CA before seeking vendor support about the specific rejection.
+
+**Key at rest:** the official CLI may itself write the API key in plaintext to vendor-managed `.adspowerCli` store/PID files. Our runtime uses an isolated 0700 HOME but cannot promise the vendor avoids persistent secrets. Use a trusted service user/container. Do **not** modify individual vendor store fields: doing so may break lifecycle operations. Stop the runtime using the vendor command and only then remove the isolated runtime directory when it is no longer needed.
+
+The official Local API limit is **1 request/second**; its global one-second throttle is intentional. The `/status` endpoint checks reachability only, returning `authenticated: null`, `profile_permission: not_checked`, not an authentication failure. Successfully listing profiles verifies more than transport reachability. Management capacity fields are metadata rather than evidence of account entitlement. Upstream npm dependency warnings should be addressed by the vendor and audited in trusted deployments; pin an actually tested image digest instead of relying on the optional Sidecar's moving `latest` tag.
+
+## Cleanup after a failed start (2026-12-08)
+
+The vendor CLI can leave a detached Node child following a rejected cloud authentication, even when no Local API is listening. After failed startup, the project asks the official `ads stop` command to clean up **only when the child PID in the isolated HOME's vendor state file is verifiably running from this project's managed package directory**. The explicit stop action also permits this cleanup. To avoid signaling an unrelated process after PID reuse, automatic cleanup is only attempted when the Linux `/proc` command line proves the child belongs to this managed runtime. Corrupt vendor state, changed internal formats or an unverifiable process leave cleanup to an administrator; do not repeatedly start the CLI after `runtime_cleanup_failed` / `runtime_cleanup_unverified`. An unreachable WebUI runtime now reports `authenticated: null`, not that the API key has been rejected.
+
+## Third live retest and authentication boundaries (2026-12-08)
+
+The PR #136 live-test report verified failed-start cleanup, unknown authentication state when the runtime is unreachable, and favicon routing. It recorded 590 tests passed, 10 skipped and zero failures. Vendor runtime startup remains rejected; successful cleanup is not successful authentication.
+
+- A desktop Local API response of `code: 0` with security verification disabled demonstrates an existing logged-in session and a reachable interface, not validation of the supplied key. See the [official API overview](https://localapi-doc-en.adspower.com/docs/Rdw7Iu). Treat keys pasted into conversations, reports or shared files as potentially exposed; rotate them using the official account controls rather than reusing old values.
+- The official [CLI documentation](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD) supports `ADS_API_KEY` and does not require a prior `ads login` command. The report observed a credential-store message mentioning `ads login` in npm 2.1.7, but no corresponding help entry. The public GitHub main package manifest still identifies 2.1.6. This does not establish that standalone CLI startup requires a desktop session or D-Bus/keyring. Ask the vendor to clarify release provenance and which feature owns that message; do not modify vendor authentication code or copy session files.
+- The test VM could not connect directly and used a TLS-intercepting proxy. HTTP 200 proves receipt of an HTTP response, not equivalence to the intended authentication path. Manual calls to undocumented endpoints are not equivalent to official CLI requests. A super-admin role alone does not prove entitlement to every product or runtime.
+- Live acceptance remains outstanding. Supply AdsPower support with sanitized CLI, OS and Node versions, failure time, error category and network context, and ask about standalone runtime entitlement, release provenance and credential-store requirements. Do not send the key, disable TLS verification or modify internal vendor authentication state. No alternative login or authentication bypass is implemented by this project.
+
+## macOS standalone runtime report and security verification (2026-12-08)
+
+The latest report observed that standalone CLI 2.1.7 on macOS arm64 could start, but the read-only profile catalog returned code 0 for correct, incorrect and absent Authorization headers. The real desktop App, with security verification enabled, accepted the correct key and rejected a mismatched key. These are different authentication paths: reachability, an exit code or a successful read-only response does not establish cloud authentication. Direct calls to internal endpoints are not equivalent to actual runtime requests; the proposed regional mismatch remains unverified. Earlier version comparisons also clarified that the login message belongs to a separate client authorization mode, not a prerequisite for ordinary standalone CLI usage.
+
+Before returning catalog metadata or running the manually selected owned-page test, the project now requires explicit rejection of both missing and incorrect credentials by the same read-only loopback endpoint and a valid response with the configured credential. If either negative control succeeds or the rejection cannot be verified, the project refuses to proceed. Negative responses are never returned to the UI or logged. Probes obey the existing one-request-per-second limit. This checks local endpoint enforcement only; it does not prove cloud authentication or account entitlement, and cannot replace vendor-side access control. Do not expose management endpoints to the internet or use undocumented startup options, internal endpoints or client credentials to circumvent verification.
+
+The report reused an existing App browser kernel; independent kernel installation remains incomplete and is not full Linux acceptance. This change does not expand platform support, automated profile management, third-party signups or internal vendor authentication.
+
+## GitHub-hosted live result and standalone CLI security verification (2026-12-09)
+
+[Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) successfully installed and started the official `adspower-browser@2.1.7` on GitHub-hosted Ubuntu 24.04 / Node.js 22. However, the read-only profile catalog accepted a request **without** an Authorization header. The verifier failed closed with `authentication_not_enforced` at the first negative control; subsequent incorrect-key and valid-key controls were not run, and browser-kernel readiness was not tested. This is neither proof of cloud authentication nor proof of an invalid credential or complete integration acceptance.
+
+The [official Local API overview](https://localapi-doc-en.adspower.com/docs/Rdw7Iu) identifies security verification as a separate switch, and the [2025-09-26 vendor release notes](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26) describe how existing accounts previously defaulted to it being disabled. The [official standalone CLI entrypoint](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts) and published commands do not document an option for enabling it in a standalone runtime, which does not share the desktop client's local runtime files. **Do not assume toggling the desktop setting configures the standalone CLI, and do not remove application-side security checks to make tests pass.** [Issue #138](https://github.com/AaronL725/grok-register/issues/138) records the verified evidence and vendor questions. Repeat the opt-in read-only live acceptance only after the vendor confirms a supported secure standalone configuration.
+
+## Real browser and CDP owned-page acceptance (2026-12-09)
+
+The latest manual [Actions #48111018418](https://github.com/AaronL725/grok-register/actions/runs/48111018418) confirmed that official CLI 2.1.7 starts on Ubuntu and runs `ads get-browser-list`. Its HTTP Local API still accepted a random incorrect Key, so the strict request-authentication check failed. Previous workflows never actually launched a browser kernel or attached to CDP, and must not be described as real browser acceptance.
+
+A **disabled-by-default, manually selected, single-profile** browser smoke test is now available:
+
+1. On a trusted, dedicated Linux host enable and save `adspower_enabled`, `adspower_managed_cli_readonly`, `adspower_managed_cli_owned_page`, and a single existing test profile ID under `adspower_profile_ids`. Directory access and actual browser smoke are separate opt-ins.
+2. If required, save a Chrome major kernel version matching that profile under `adspower_kernel_version` (for example 157). Start the managed CLI and click **Confirm Chrome kernel install**. This calls the official `ads download-kernel` with a bounded timeout and requires the final `completed` state; 100% downloaded does not mean fully installed. No profile or fingerprint is created or changed.
+3. Refresh existing profiles and click **Test owned page** on the saved ID. The application verifies same-user private Linux runtime ownership and matching bootstrap credentials, checks that the selected profile is not already open, runs official `ads open-browser` for **one** profile, validates the loopback-only CDP WebSocket, opens a self-authored `data:` page through DrissionPage, verifies its content, then invokes `ads close-browser`. Browser startup can affect the profile's local session state, so use a dedicated test profile.
+4. The same explicit operations are available under the service account through `python -m scripts.adspower_study kernel-install 157 --confirm` and `python -m scripts.adspower_study smoke <saved-profile-id> --confirm`.
+
+For **manual GitHub Actions** testing, add `ADS_ACCEPTANCE_PROFILE_ID` privately under Settings → Environments → `adspower-acceptance` → Environment secrets, alongside `ADS_API_KEY`. Run the workflow on `main` with `authorized` and `run_owned_browser_smoke` checked; optionally set `download_kernel` and an exact matching `kernel_version`. The workflow opens only that existing selected profile, uses Playwright to verify a self-authored `data:` page over loopback CDP, and closes the profile; it never uploads catalog details, CDP addresses, keys or page contents. The GitHub-hosted runner is ephemeral and the kernel may need downloading again each run.
+
+**Interpretation:** `Owned browser/CDP smoke: PASS` is evidence of a real browser/CDP session for this one test profile on that runner, **not** evidence of third-party site automation or vendor per-request HTTP Key enforcement. The separate strict HTTP verification may still fail and mark the overall job red. An offline CI pass does not establish that kernel and CDP live tests have passed. No connection to third-party registrations, anti-abuse evasion or profile rotation is added.
+
+</details>

@@ -10,10 +10,6 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB.svg" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/Interface-GUI%20%2B%20CLI%20%2B%20WebUI-success.svg" alt="GUI + CLI + WebUI">
-  <img src="https://img.shields.io/badge/Parallel-1--8%20Workers-6f42c1.svg" alt="1-8 Workers">
-  <img src="https://img.shields.io/badge/Proxy-direct%20%2F%20single%20%2F%20pool-orange.svg" alt="Proxy: direct / single / pool">
-  <img src="https://img.shields.io/badge/Browser-Chromium%2FChrome-4285F4.svg" alt="Chromium/Chrome">
-  <a href="http://makeapullrequest.com"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
   <a href="https://linux.do"><img src="https://img.shields.io/badge/Join-linux.do-orange" alt="linux.do"></a>
 </p>
 
@@ -34,20 +30,20 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
 > [!IMPORTANT]
 > This project is intended only for automation workflow research, test-environment validation, and personal learning. Users are responsible for complying with the target website's terms of service, applicable local laws and regulations, and third-party service restrictions. Do not use this project for abuse, bypassing platform restrictions, or unauthorized commercial purposes.
 
-## Table of Contents
+## Table of contents
 
 - [Features](#features)
-- [Quick Start](#quick-start)
-- [Docker Deployment](#docker-deployment)
-- [Usage](#usage)
+- [Quick start](#quick-start)
+- [Workspace tour](#workspace-tour)
 - [Configuration](#configuration)
-- [Proxy & Proxy Pool](#proxy--proxy-pool)
-- [Optional Multi-Worker Registration](#optional-multi-worker-registration)
-- [grok2api Token Pool](#grok2api-token-pool)
-- [CPA / xAI OIDC Export](#cpa--xai-oidc-export)
-- [Outputs & Pending Recovery](#outputs--pending-recovery)
-- [Project Structure](#project-structure)
-- [FAQ](#faq)
+- [Dependency health checks](#dependency-health-checks)
+- [Data and recovery](#data-and-recovery)
+- [Docker operations](#docker-operations)
+- [WebUI access control](#webui-access-control)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+- [Working with AI agents](#working-with-ai-agents)
+- [Guides](#guides)
 - [License](#license)
 - [Acknowledgments](#acknowledgments)
 - [Star History](#star-history)
@@ -100,591 +96,414 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
 
 ## Features
 
-Grok Register uses a real Chromium / Chrome browser to complete the registration flow, with GUI, CLI, and WebUI all connected to the same registration core.
+- **Before a task** · Inspect configuration and check local dependencies offline. Connectivity checks are opt-in.
+- **While running** · Follow progress and logs in the WebUI. Browser interactions still use Chromium when you choose the CLI.
+- **After a task** · Review account records, attempt history and failure screenshots. SQLite stores the primary record, with separate status for legacy exports and optional integrations.
 
-Key features:
+### Choose an interface
 
-- Automatically opens the registration page, submits an email address, polls for the verification code, fills in profile information, and obtains the SSO cookie.
-- Supports five email sources: **DuckMail / YYDS / Cloudflare temporary email / Cloud Mail / Outlook mailbox pool**.
-- Supports three interfaces: **GUI / CLI / WebUI**.
-- Supports optional **1–8 worker concurrent registration**; disabled by default.
-- Optional verified AdsPower CLI integration leases selected existing fingerprint profiles per account, rotates them with a concurrency cap, and closes without deleting saved profiles.
-- Supports `direct / single / pool` proxy modes, health checks, cooldowns, subscriptions, fixed/rotating nodes, and stable account-level Proxy Leases.
-- The proxy pool can parse mixed **HTTP / HTTPS / SOCKS / VLESS / VMess / Trojan / Hysteria2 / TUIC / Shadowsocks** nodes.
-- Can optionally attempt to enable NSFW after registration; failure does not discard an account that was already registered successfully.
-- Supports pre-storage SSO risk screening for `botFlagSource` / `policy=deny`; confirmed matches are quarantined and skipped for grok2api / CPA. Risk checks are fail-open: network failures, abnormal HTTP responses, or missing risk fields are logged for diagnostics and the account continues to storage.
-- Supports writing SSO tokens to either a local or remote grok2api pool.
-- **CPA xAI OIDC credential export is enabled by default** and can be disabled; CLIProxyAPI hotload is optional.
-- Successful accounts are saved immediately. If the main file write fails, the application attempts to queue the result in `accounts_*.txt.pending.jsonl` for idempotent recovery. If both writes fail, downstream publishing stops. Risk-quarantine failures use a separate pending queue.
-- Supports task stopping, browser restarts, email retries, runtime cleanup, and isolation of post-processing errors.
+| Interface | Best for | Requirements |
+| --- | --- | --- |
+| GUI | Desktop settings and logs | Python + Tkinter |
+| CLI | Dependency checks and file recovery | Python |
+| WebUI | Reviewing tasks, accounts and history | Docker or a local frontend build |
 
-The main flow for a single account is:
-
-```text
-Open registration page
-  → Create and submit email
-  → Retrieve and enter verification code
-  → Fill in profile
-  → Obtain SSO cookie
-  → Optionally enable NSFW
-  → SSO risk screening (botFlagSource / policy)
-  → Save account
-  → Optionally add to grok2api
-  → Export CPA/OIDC by default (can be disabled)
+```mermaid
+flowchart TD
+    A["First visit"] --> B["Use the packaged console"]
+    A --> C["Use local Python"]
+    B --> D["Docker Compose"]
+    C --> E["Offline check"]
+    E --> F["Desktop or CLI"]
+    E --> G["Build the WebUI"]
 ```
 
-> grok2api pool insertion is optional, while CPA/OIDC export is **enabled by default** and can be disabled. Post-processing failures are recorded as warnings and do not reclassify an already saved account as a registration failure. When SSO risk screening matches, the account is not written to the main account file and is not sent to grok2api / CPA.
+## Quick start
 
-## Quick Start
-
-### 1. Requirements
-
-- Python **3.9+**
-- Google Chrome or Chromium
-- Network access to the registration page and the selected email API
-- Tkinter is required for the GUI; use the CLI or WebUI if Tkinter is unavailable
-- **sing-box is required only when using VLESS / VMess / Trojan / Hysteria2 / TUIC / Shadowsocks nodes**; HTTP/HTTPS/SOCKS continue to use the project's native proxy implementation
-
-### 2. Installation
+Both paths start in the repository root. If you have a checkout, open that directory and skip the clone.
 
 ```bash
 git clone https://github.com/AaronL725/grok-register.git
 cd grok-register
+```
 
+### Docker console
+
+From the repository root on an AMD64 host with Docker Compose v2, run:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+When `app` is healthy, open the [local console](http://127.0.0.1:8092). The first start initializes the configuration volume. Use `docker compose down` to stop and keep your data. Adding `-v` deletes the named volumes. See [Deployment and backups](docs/docker.en.md).
+
+### Local Python environment
+
+Install Python 3.9+ and Chrome or Chromium. The desktop app also needs Tkinter. Create a virtual environment in the repository root:
+
+```bash
 python -m venv .venv
 ```
 
-Activate the virtual environment:
+Run `source .venv/bin/activate` on macOS or Linux, or `.venv\Scripts\Activate.ps1` in Windows PowerShell. Install the dependencies and run an offline check:
 
 ```bash
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-
-# macOS / Linux
-source .venv/bin/activate
-```
-
-Install the core dependencies:
-
-```bash
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python grok_register_ttk.py check
 ```
 
-Copy the configuration file:
+`Ready` means the required static checks passed. External services may still be unavailable. For `Needs attention`, inspect required items marked `ERROR` and see [Health checks](docs/health-check.en.md). This check never starts registration.
+
+| Goal | Next step |
+| --- | --- |
+| Open the desktop app | `python grok_register_ttk.py` |
+| Review task settings in a terminal | `python grok_register_ttk.py cli` validates settings and waits for `start` before running |
+| Use the WebUI locally | Follow the [frontend build guide](frontend/README.md) to install web dependencies and build the app |
+| Upgrade an existing installation | Stop writers, back up configuration and data, then review [SQLite and legacy files](docs/storage.md) |
+
+### Run the WebUI from source
+
+Skip this section if you use Docker. For a local build, install Node.js 22.12+ and activate your Python environment first.
 
 ```bash
-# macOS / Linux
-cp config.example.json config.json
-
-# Windows CMD
-copy config.example.json config.json
-```
-
-### 3. Start with the minimum configuration
-
-After copying the template, you can **replace** `config.json` with this minimal DuckMail configuration; omitted fields use built-in defaults:
-
-```json
-{
-  "email_provider": "duckmail",
-  "duckmail_api_key": "",
-  "register_count": 1,
-  "proxy_mode": "auto",
-  "proxy": "",
-  "multi_thread_enabled": false,
-  "cpa_export_enabled": true
-}
-```
-
-This example matches the application's default: **CPA export is enabled** (`cpa_export_enabled=true`). Set it to `false` if you do not need CPA/OIDC; when enabled, the additional OAuth post-processing step may extend runtime. See [`config.example.json`](config.example.json) for other settings.
-
-> `config.example.json` is the complete configuration template. Values such as `example.com` and `temp-mail.example.com` are placeholders, not service addresses that can be used directly. If you use Cloudflare / Cloud Mail / YYDS, fill in the corresponding service parameters first.
-
-### 4. Launch
-
-GUI:
-
-```bash
-python grok_register_ttk.py
-```
-
-WebUI (the React frontend requires Node.js 22.12 or newer):
-
-```bash
+python -m pip install -r requirements-web.txt
 cd frontend
 npm install
 npm run build
 cd ..
-python -m pip install -r requirements-web.txt
 python -m web.server
 ```
 
-Open:
+### Verify the installation
 
-```text
-http://127.0.0.1:8092
-```
+| Check | How | Expected result |
+| --- | --- | --- |
+| Python | `python --version` | 3.9+ |
+| Tkinter | `python -m tkinter` | A demo window opens on a graphical desktop |
+| Docker | `docker compose ps` | Service becomes healthy after startup |
+| FastAPI | [GET /health](http://127.0.0.1:8092/health) | `{"ok":true}` |
+| WebUI | [127.0.0.1:8092](http://127.0.0.1:8092) | Workspace or login screen |
 
-> GUI, CLI, and WebUI share the same `config.json` and registration logic. It is recommended to run a task from only one interface at a time.
+## Workspace tour
 
-## Docker Deployment
+On your first visit, open **Checks** on Overview. After changing settings elsewhere, return to Overview to confirm the status.
 
-An AMD64 Docker image is provided with the React WebUI, FastAPI, and headless Chromium:
+| Page | What to look for |
+| --- | --- |
+| Overview | Current status, progress, checks and recent activity |
+| Configuration | Current settings and save status |
+| Proxy pool | Sources, parsing statistics and node status |
+| Mailbox pool | Outlook files, drafts and version conflicts |
+| Activity log | Events and errors in the current session |
+| Accounts | Saved records, authorization and export outcomes |
+| Task history | Past runs, failed stages, screenshots and reauthentication outcomes |
 
-```bash
-docker compose up -d --build
-docker compose logs -f app
-```
+### Example: why is there a warning if the success count stayed the same?
 
-Open `http://127.0.0.1:8092`. The first start initializes persistent configuration; subsequent settings can be edited in the WebUI.
-
-You can also pull a published GHCR image instead of building locally:
-
-```bash
-export GROK_REGISTER_IMAGE=ghcr.io/aaronl725/grok-register:latest
-docker compose pull
-docker compose up -d --no-build
-```
-
-See the [Docker deployment guide](docs/docker.en.md) for version tags and the automated release process.
-
-Configuration and runtime data are stored in Docker named volumes. A normal `docker compose down` preserves them. **Do not run `docker compose down -v` unless you intend to delete the configuration and all account data.**
-
-The Docker deployment provides the WebUI, not the desktop Tk GUI; Chromium runs headless. AMD64 is the only currently validated architecture, and native ARM64 support is not claimed.
-
-See the [Docker deployment guide](docs/docker.en.md) for details, backups, and optional sing-box setup.
-
-## Usage
-
-### WebUI (optional)
-
-See [Quick Start](#quick-start) for launch commands. The WebUI listens on `127.0.0.1:8092` by default and uses a React 19 + TypeScript frontend with a local FastAPI API. It provides bilingual configuration, start/stop controls, batch statistics, real-time logs, proxy-pool node status, subscription parsing statistics, reload, and manual testing. Build `frontend/dist` using the Quick Start commands before using the local WebUI. If it has not been built, the WebUI displays build instructions while backend APIs remain available. The Docker image already includes the compiled frontend.
-
-For controlled remote access, enable single-admin login with `GROK_REGISTER_AUTH_PASSWORD`, `GROK_REGISTER_SESSION_SECRET`, and `GROK_REGISTER_ALLOWED_HOSTS`. Leaving the password unset preserves the existing local no-auth mode; non-local Hosts require authentication. See [WebUI authentication](docs/webui-auth.en.md) for reverse-proxy, session, and CSRF requirements.
-
-### GUI
-
-See [Quick Start](#quick-start) for the launch command. The GUI lets you configure the main email, proxy, proxy-pool, multi-worker, and registration settings, then click "Start Registration".
-
-### CLI
-
-The following three commands are equivalent:
-
-```bash
-python grok_register_ttk.py cli
-python grok_register_ttk.py start
-python grok_register_ttk.py --cli
-```
-
-The CLI reads `config.json`. After validation, it prompts:
-
-```text
-> start
-```
-
-Enter `start` to begin. Press `Ctrl+C` to request a stop.
-
-> The CLI only omits the Tk GUI. The registration page still uses a real Chromium / Chrome browser.
-
-### Dependency health checks
-
-Run static checks without network access:
-
-```bash
-python grok_register_ttk.py check
-```
-
-Run connection checks only when explicitly requested:
-
-```bash
-python grok_register_ttk.py check --connectivity
-```
-
-The GUI and WebUI also provide **Static check** and **Connectivity check** actions. Checks cover Configuration, Browser Runtime, Proxy, Mailbox, CPA, and Grok2API. Failures in required dependencies block the Ready result; CPA and Grok2API are optional integrations and produce warnings instead.
-
-Static checks inspect local configuration, installed dependencies, and local files only. Connectivity checks are user-triggered; they do not start registration, create a mailbox, or perform CPA OAuth authorization. Health checks are not automatically run before registration.
-
-See [Dependency health checks](docs/health-check.en.md) for details.
-
-### Existing-account reauthentication
-
-Stored accounts can be reauthenticated through normal email/password sign-in, refresh their SSO session, synchronize legacy TXT files, and update CPA/Grok2API authorization exports independently. The React WebUI now provides account filtering, details, bulk deletion/export, reauthentication controls, registration history, and failure screenshot previews.
-
-See [Reauthentication and authorization recovery](docs/reauthentication.en.md).
+1. Open **Task history** and note the run time and failed stage.
+2. Check **Accounts** for the saved record.
+3. If SQLite contains it, review the TXT, CPA and Grok2API outcomes separately.
+4. If only the export failed, check free space and directory permissions. Avoid resubmitting a successful task.
 
 ## Configuration
 
-See [AdsPower CLI integration](docs/adspower-cli.en.md) for diagnostics, manual acceptance and batch registration scheduling. Registration scheduling is disabled by default and requires the verified Linux-only managed runtime plus explicit `adspower_managed_cli_registration` opt-in.
+The app reads `config.json` in the repository root by default. Set `GROK_REGISTER_CONFIG_FILE` to use another path. If the file is absent, the app loads defaults. You can open the UI before completing configuration. The [full template](config.example.json) contains placeholders. Keep your existing settings when upgrading. Docker has its own [template](config.docker.example.json) and volumes.
 
-The project performs structural validation at startup and checks fields required by currently enabled features only when a task actually starts. This allows you to open the GUI / WebUI first and configure the project incrementally.
+> [!IMPORTANT]
+> CPA/OIDC export is enabled by default. Set `cpa_export_enabled` to `false` before running if you do not need it. Configuration, databases, exports and screenshots can contain credentials. Keep them private. Start tasks from only one interface at a time.
+
+### Where settings come from
+
+```mermaid
+flowchart TD
+    A["Application starts"] --> B["Resolve configuration path"]
+    B --> C["File present, read JSON"]
+    B --> D["File absent, use defaults"]
+    C --> E["Check structure and types"]
+    D --> E
+    E --> F["Load settings"]
+    F --> G["Check requirements before a task"]
+```
+
+A missing file and a malformed file have different outcomes. If JSON parsing fails, preserve the original and fix its syntax before restarting.
+
+### Minimal configuration example
+
+This example turns off optional export. If you already have a configuration file, edit only the relevant field.
+
+```json
+{
+  "cpa_export_enabled": false
+}
+```
+
+This example contains no service credentials. Offline checks may still report missing dependencies.
+
+### Check local file syntax
+
+Run this in the directory containing `config.json`. It checks JSON syntax without printing your settings.
+
+```bash
+python -c "import json, pathlib; json.loads(pathlib.Path('config.json').read_text(encoding='utf-8')); print('JSON OK')"
+```
 
 ### Basic configuration
 
 | Setting | Description |
 | --- | --- |
+| `database_path` | SQLite file, default `./data/grok-register.sqlite3` |
 | `email_provider` | `duckmail` / `yyds` / `cloudflare` / `cloudmail` / `outlook` |
 | `register_count` | Number of registrations in the current batch |
 | `enable_nsfw` | Whether to attempt to enable NSFW after registration |
 | `sso_risk_gate_enabled` | Whether to check grok.com `botFlagSource` / `policy=deny` before storage; default `true` |
 | `sso_risk_rejected_file` | File for quarantined SSO records; default `./sso_risk_rejected.txt` |
-| `user_agent` | User-Agent used by Chromium and HTTP requests |
 | `proxy_mode` | `auto` / `direct` / `single` / `pool` |
-| `proxy` | Single proxy address; in `auto` mode, leave empty for a direct connection |
-| `multi_thread_enabled` | Whether concurrent registration is enabled; default `false` |
-| `multi_thread_workers` | Number of concurrent workers, range `1–8` |
-| `adspower_managed_cli_registration` | Whether batch registration may lease selected AdsPower profiles; default `false`, requires `proxy_mode=direct` |
 
-### Email services
+## Dependency health checks
 
-#### DuckMail
-
-```json
-{
-  "email_provider": "duckmail",
-  "duckmail_api_key": ""
-}
-```
-
-#### YYDS
-
-```json
-{
-  "email_provider": "yyds",
-  "yyds_api_key": "",
-  "yyds_jwt": ""
-}
-```
-
-At least one of `yyds_api_key` and `yyds_jwt` must be provided.
-
-#### Outlook mailbox pool
-
-Outlook mode uses existing Outlook / Microsoft mailboxes that can be read through OAuth2. It does not create Microsoft mailboxes. The configuration stores only the mailbox-pool file path:
-
-```json
-{
-  "email_provider": "outlook",
-  "outlook_accounts_file": "./output/mailboxes/outlook-accounts.txt"
-}
-```
-
-Each line in the mailbox pool uses the following format:
-
-```text
-email----password----clientId----refreshToken----auto
-```
-
-The final column is optional and supports `auto` / `imap` / `graph`; if omitted, it defaults to `auto`. The same fields separated by `|` are also supported. The `password` field is retained in the pool record, but verification-code retrieval uses `clientId + refreshToken` to obtain an OAuth2 access token.
-
-- `auto`: Before email submission, establishes independent IMAP and Graph pre-send cursors. Each polling cycle **checks the available channels sequentially**, not in parallel.
-- `imap`: Reads Inbox, Junk, Archive, and other common folders through `outlook.office365.com:993` + XOAUTH2. It uses `UIDVALIDITY + UID` as a stable incremental cursor instead of message counts or sequence numbers that can shift when messages are deleted or moved. Folder LIST results plus the IMAP connection/access token established during preflight are reused during the short verification-code window, and reconnected/refreshed only after disconnects or authentication expiry.
-- `graph`: Monitors both `Inbox` and `JunkEmail` through Microsoft Graph. It uses immutable message ID + `receivedDateTime` as the pre-send cursor, polls only lightweight message-frontier data during normal operation, and reads the message body only after a new message is confirmed.
-- Microsoft OAuth/Graph performs limited retries for timeouts, connection errors, `429`, and `5xx`. `429` responses honor `Retry-After` where possible; other retries use exponential backoff with jitter, and Microsoft HTTP concurrency is limited.
-- Verification codes are extracted only in explicit verification-code contexts, or when the sender is confirmed to belong to an official xAI/Grok domain, preventing ordinary ticket IDs such as `ABC-123` from being misidentified as OTPs.
-- Each mailbox can be allocated at most once per registration task. Multi-worker registration shares a task-level allocator. Mailbox sessions use one-time opaque handles that expire when verification-code retrieval begins; mailbox state/access tokens are released from memory immediately after retrieval ends.
-- A mailbox without a safe pre-send cursor is not submitted for registration. If the requested registration count exceeds the number of valid mailboxes in the pool, the task is automatically capped at the pool capacity.
-- Outlook access/refresh tokens are not saved in `mail_credentials.txt` or `config.json`. When OAuth returns a rotated refresh token, the app attempts to update the mailbox-pool file. Pool writes are atomic, use `0600` permissions where possible, and the path is covered by `.gitignore`.
-
-The GUI's "Manage Outlook Mailbox Pool" and the WebUI mailbox-pool editor both provide health checks that can verify each mailbox's IMAP/Graph availability without triggering xAI registration. Results return only safe metadata such as email address, mode, channel status, and folders. The Web interface listens only on localhost and sets `no-store` on mailbox-pool-related responses.
-
-#### Cloudflare temporary email
-
-Common fields:
-
-| Setting | Description |
+| Entry point | Question |
 | --- | --- |
-| `cloudflare_api_base` | Mail API base URL |
-| `cloudflare_api_key` | Authentication credential paired with `cloudflare_auth_mode`: may be empty for `none`; used as Bearer Token for `bearer`; as `X-API-Key` for `x-api-key`; as Admin Password for `x-admin-auth`; or as the URL `key` parameter for `query-key` |
-| `cloudflare_auth_mode` | `none` / `bearer` / `x-api-key` / `x-admin-auth` / `query-key` |
-| `cloudflare_path_accounts` | Mailbox-creation endpoint |
-| `cloudflare_path_messages` | Message-list endpoint |
-| `defaultDomains` | Default receiving domains; separate multiple domains with commas |
+| `GET /health` | Is the web service responding? |
+| `check` | Are local dependencies and settings ready? |
+| `check --connectivity` | Can the browser and configured endpoints pass their connection checks? |
 
-Anonymous creation example:
+Reachability does not guarantee a successful task. For HTTP 409, wait for the active task or maintenance operation to finish.
 
-```json
-{
-  "email_provider": "cloudflare",
-  "cloudflare_api_base": "https://your-worker-api-domain",
-  "cloudflare_api_key": "",
-  "cloudflare_auth_mode": "none",
-  "cloudflare_path_accounts": "/api/new_address",
-  "cloudflare_path_messages": "/api/mails",
-  "defaultDomains": "example.com"
-}
+The command exits with code `0` when all required checks pass and `1` when a required check fails.
+
+### GUI and WebUI
+
+- GUI: click **静态依赖检查** or **联网依赖检查**.
+- WebUI: open **Checks** on Overview, then choose **Static check** or **Connectivity check**.
+
+### Status semantics
+
+Each check is `OK`, `WARN`, or `ERROR`, and identifies whether the dependency is required or optional.
+
+- A required `ERROR` changes the overall result to `Needs attention`.
+- An optional `WARN` does not block `Ready`. CPA and Grok2API are optional post-processing integrations.
+The report does not include mailbox passwords, refresh tokens, API keys, proxy credentials, or access tokens.
+
+## Data and recovery
+
+Check the database before examining derived files. The diagram covers ordinary results. Quarantined records follow a separate path.
+
+```mermaid
+flowchart TD
+    A["Ordinary result"] --> B{"SQLite committed?"}
+    B -->|Yes| C["Record saved"]
+    C --> D["Check TXT export"]
+    B -->|No| E{"Pending entry written?"}
+    E -->|Yes| F["Back up queue, recover TXT"]
+    E -->|No| G["Preserve logs, inspect storage"]
 ```
 
-Admin creation example:
+### Identify the failed operation
 
-```json
-{
-  "email_provider": "cloudflare",
-  "cloudflare_api_base": "https://your-worker-api-domain",
-  "cloudflare_api_key": "your ADMIN_PASSWORD",
-  "cloudflare_auth_mode": "x-admin-auth",
-  "cloudflare_path_accounts": "/admin/new_address",
-  "cloudflare_path_messages": "/api/mails",
-  "defaultDomains": "example.com"
-}
-```
-
-#### Cloud Mail no-inbox mode
-
-```json
-{
-  "email_provider": "cloudmail",
-  "cloudmail_api_base": "https://your-Cloud-Mail-domain",
-  "cloudmail_public_token": "public API Token",
-  "cloudmail_domains": "example.com,example.net",
-  "cloudmail_path_messages": "/api/public/emailList"
-}
-```
-
-Cloud Mail's Public Token is placed directly in the `Authorization` header without a `Bearer` prefix. The upstream service currently stores only one global Public Token, so regenerating the token invalidates the old one.
-
-After the current registration slot / Proxy Lease is established and before the browser starts, the program checks Cloud Mail authentication through the same network exit. If it receives `401 token validation failed`, it waits about 70 seconds on the same exit for Workers KV convergence; it does not switch proxies, automatically generate a new token, or try alternate authentication formats.
-
-If 401 responses persist after the waiting window, check `cloudmail_api_base`, the Public Token, and whether the KV namespace actually bound to the Cloud Mail Worker belongs to the same deployment instance. Do not repeatedly regenerate tokens. Error logs record only the token length and a short SHA-256 fingerprint, never the full Public Token.
-
-## Proxy & Proxy Pool
-
-Default:
-
-```json
-{
-  "proxy_mode": "auto",
-  "proxy": ""
-}
-```
-
-`auto` preserves compatibility with the legacy single-proxy configuration: when `proxy` is empty, the connection is direct; when it is non-empty, that proxy is used.
-
-### Single proxy
-
-Native proxy:
-
-```json
-{
-  "proxy_mode": "single",
-  "proxy": "http://user:password@127.0.0.1:7890"
-}
-```
-
-`single` can also accept a supported advanced-protocol URI directly; advanced protocols require a local executable `sing-box`.
-
-### Proxy pool
-
-```json
-{
-  "proxy_mode": "pool",
-  "proxy_fallback": "none",
-  "proxy_pool_file": "./proxies.txt",
-  "proxy_pool_subscription_url": ""
-}
-```
-
-Proxy sources can be plain text or an entire Base64-encoded document. After decoding, they may contain mixed protocols:
-
-```text
-http://...
-socks5://...
-vless://...
-vmess://...
-trojan://...
-hysteria2://...
-tuic://...
-ss://...
-```
-
-Supported sources include HTTP(S), SOCKS4/5, VLESS, VMess, Trojan, Hysteria2, TUIC, and Shadowsocks, from local files or HTTP(S) subscriptions (including Base64). Fixed/rotating endpoints, `{account}`, probes, cooldowns, and concurrency limits are available.
-
-Runtimes start on demand. HTTP/SOCKS use native endpoints or `LocalProxyBridge`, while advanced protocols use sing-box. Idle runtimes are cached for 120 seconds by default, up to 32 entries; both limits are configurable.
-
-Within a single account attempt, the browser, email, NSFW, and default CPA all stay on the same Lease. While waiting for a verification code, if no usable code has been obtained, the program may retry with a different email address while staying on the same Lease. Once verification-code entry/submission begins, later exceptions do not replay the registration by switching email or proxy; they are treated as an "outcome uncertain" state.
-
-For complete parameters, protocol mappings, runtime behavior, and health rules, see [`docs/proxy-pool.en.md`](docs/proxy-pool.en.md).
-
-## Optional Multi-Worker Registration
-
-Concurrency is disabled by default. To enable it:
-
-```json
-{
-  "multi_thread_enabled": true,
-  "multi_thread_workers": 4
-}
-```
-
-- Worker count ranges from `1–8` and never exceeds `register_count`.
-- Each worker uses its own email module and browser runtime state.
-- Shared outputs are protected by locks.
-- Proxy health state is shared across all workers, while each account has an independent Proxy Lease.
-
-## grok2api Token Pool
-
-All pool-insertion features are optional.
-
-### Local pool
-
-```json
-{
-  "grok2api_auto_add_local": true,
-  "grok2api_local_token_file": "",
-  "grok2api_pool_name": "ssoBasic"
-}
-```
-
-### Remote pool
-
-Remote mode supports two credential methods; choose one:
-
-1. `grok2api_remote_app_key`
-2. `grok2api_remote_admin_username` + `grok2api_remote_admin_password`
-
-```json
-{
-  "grok2api_auto_add_remote": true,
-  "grok2api_remote_base": "https://your-grok2api-domain",
-  "grok2api_remote_app_key": "",
-  "grok2api_remote_admin_username": "admin",
-  "grok2api_remote_admin_password": "your administrator password",
-  "grok2api_pool_name": "ssoBasic",
-  "grok2api_allow_legacy_full_save": false
-}
-```
-
-The two remote credential methods cannot be configured at the same time. The newer admin username/password mode requires HTTPS for non-local addresses; `localhost` / `127.0.0.1` / `::1` may use HTTP. The legacy `app_key` compatibility endpoint currently accepts HTTP/HTTPS, although HTTPS is still recommended for remote deployments.
-
-## CPA / xAI OIDC Export
-
-**Enabled by default.** This is a separate OAuth post-processing step after registration that can extend the worker's runtime. Set `cpa_export_enabled=false` if you do not need it.
-
-```json
-{
-  "cpa_export_enabled": true,
-  "cpa_auth_dir": "./cpa_auths",
-  "cpa_copy_to_hotload": false,
-  "cpa_hotload_dir": "",
-  "cpa_base_url": "https://cli-chat-proxy.grok.com/v1",
-  "cpa_proxy": "",
-  "cpa_headless": false,
-  "cpa_force_standalone": true,
-  "cpa_mint_timeout_sec": 300,
-  "cpa_mint_cookie_inject": true,
-  "cpa_oidc_request_timeout_sec": 15,
-  "cpa_oidc_poll_timeout_sec": 15,
-  "api_reverse_tools": ""
-}
-```
-
-- `cpa_copy_to_hotload=true` requires `cpa_hotload_dir`.
-- An explicit `cpa_proxy` always takes priority.
-- If `cpa_proxy` is not configured and the current account uses a Proxy Lease, CPA inherits the same exit, including localhost runtimes for advanced protocols.
-- CPA export failures are recorded only as post-processing warnings and do not delete saved accounts.
-
-## Outputs & Pending Recovery
-
-| File / Directory | Contents |
+| Symptom | Action |
 | --- | --- |
-| `accounts_*.txt` | Successfully saved accounts, passwords, and SSO tokens |
-| `<sso_risk_rejected_file>` | SSO records quarantined due to `botFlagSource=1/2` or `policy=deny`; default `./sso_risk_rejected.txt` |
-| `mail_credentials.txt` | Temporary email addresses and email credentials created during registration. Email credentials are persisted before registration submission immediately after mailbox creation, so this file may include attempts that later failed, were retried, or ended with an uncertain outcome |
-| `accounts_*.txt.pending.jsonl` | Recovery queue attempted when saving the main account file fails; successfully queued results can be recovered with `retry-pending` |
-| `<sso_risk_rejected_file>.pending.jsonl` | Separate risk pending queue used when a quarantined account cannot be written to the main quarantine file; do not recover with the normal `retry-pending` command |
-| `<grok2api_local_token_file>` | Optional local grok2api token pool; defaults to `data/token.json` in the project directory when left empty. A legacy root-level `token.json` is migrated on the first write |
-| `<cpa_auth_dir>/xai-*.json` | Optional CPA xAI OIDC credentials; default directory `./cpa_auths` |
-| `<cpa_auth_dir>/cpa_auth_failed.txt` | CPA export failure records |
-| `screenshots/` | CPA browser failure-debugging screenshots |
+| SQLite committed but legacy TXT export failed | The account is saved. Check the database record and export directory permissions before doing anything else |
+| Primary save failed and a normal pending entry exists | Back up the queue. The command below restores TXT records. A subsequent legacy scan handles database import |
+| Both writes failed | Downstream publishing stops. Check disk space, permissions and logs. An entry that was never queued cannot be recovered from that queue |
+| Quarantine write failed | Keep risk pending separate from the normal queue |
+| CPA or Grok2API warning | Check that integration separately. The committed account remains saved |
 
-### Recover pending results
+> A positive risk match sends the result to quarantine and skips downstream integrations. A failed request or missing risk fields can leave the check inconclusive while saving continues. A saved record alone does not establish that screening succeeded.
+
+### File locations
+
+[SQLite](docs/storage.md) is the primary record. The default database is `./data/grok-register.sqlite3`. Registration diagnostics live in `diagnostics/registration/` beside that file. See [Docker](docs/docker.en.md) for volume paths.
+
+### Before recovering data
+
+- Normal queue: back up `accounts_*.txt.pending.jsonl` and follow the [recovery guide](docs/results.en.md).
+- Quarantine queue: never use the ordinary `retry-pending` command on `<sso_risk_rejected_file>.pending.jsonl`.
+- Output directories, configuration volumes, databases and screenshots may contain credentials. Share only redacted excerpts in issues.
+
+## Docker operations
+
+### Persistent data
+
+Compose creates two named volumes:
+
+| Volume | Contents |
+| --- | --- |
+| `grok-register-config` | `config.json` |
+| `grok-register-data` | SQLite database, account TXT/pending files, mailbox credentials, Outlook mailbox pool, risk quarantine, proxy state, tokens, CPA credentials, and browser screenshots |
+
+Recreating the container or running `docker compose down` does not remove these volumes.
+
+**Do not run `docker compose down -v` unless you intend to delete all persistent data.**
+
+### Status and backups
 
 ```bash
-python grok_register_ttk.py retry-pending <pending-file> [output-file]
+docker compose ps
+docker compose logs --tail=50 app
+docker compose exec app test -r /app/config/config.json
 ```
 
-Recovery uses file locks, deduplication, and atomic replacement. Repeating the operation does not write the same successfully recovered account more than once.
+The last command checks readability and normally prints nothing on success. Stop all writers before backing up. Keep the database and WAL from the same snapshot. See [Docker backup and restore](docs/docker.en.md).
 
-> `retry-pending` is **only for normal account-result pending files** such as `accounts_*.txt.pending.jsonl`. It does not apply to `<sso_risk_rejected_file>.pending.jsonl`. Risk pending is a separate quarantine queue; after successful recovery it should be written to the configured `sso_risk_rejected_file`. There is currently no corresponding CLI subcommand; the internal recovery entry point is `sso_risk.retry_sso_risk_pending_file()`.
+## WebUI access control
 
-## Project Structure
+The WebUI remains local-only by default and does not require a login. Enable single-admin authentication when the WebUI is placed behind a reverse proxy for controlled remote access.
+
+### Settings
+
+| Variable | Description |
+| --- | --- |
+| `GROK_REGISTER_AUTH_USERNAME` | Admin username; defaults to `admin` |
+| `GROK_REGISTER_AUTH_PASSWORD` | Login password; setting it enables authentication |
+| `GROK_REGISTER_SESSION_SECRET` | Session-signing secret; required when authentication is enabled and must be at least 16 bytes |
+| `GROK_REGISTER_SESSION_TTL_SECONDS` | Session lifetime in seconds; defaults to `43200` and is clamped to 5 minutes through 7 days |
+| `GROK_REGISTER_ALLOWED_HOSTS` | Comma-separated allowed Host values for the reverse proxy; use hostnames or IPs without a scheme |
+
+A reverse proxy must preserve the Host header and forward the HTTPS scheme correctly. Read [WebUI authentication](docs/webui-auth.en.md) before enabling remote access. Keep the console off the public internet.
+
+### Verify the deployment
+
+1. Open the home page in a fresh browser session. With authentication enabled, expect the login page. A successful `/health` response cannot verify authentication.
+2. Sign in and check that settings load. For HTTP 403, compare the browser URL with the forwarded host and scheme.
+3. Sign out and refresh. Restarting the server also invalidates existing sessions.
+
+Compose reads the variables above. After changing them, run `docker compose up -d` from the repository root. See [Docker deployment](docs/docker.en.md). Keep passwords, session secrets and internal hostnames out of version control.
+
+## Troubleshooting
+
+### The console does not open
+
+1. Confirm the process is running. In Docker, inspect `docker compose ps` and `docker compose logs --tail=50 app`.
+2. Open the [local health endpoint](http://127.0.0.1:8092/health). A response of `{"ok":true}` only confirms the API is responding.
+3. If the home page returns 503 with build instructions, [rebuild the frontend](frontend/README.md). For an authentication configuration error, check [login settings](docs/webui-auth.en.md).
+4. Once the UI opens, run a [static check](docs/health-check.en.md). Include your OS, version, interface and redacted error when reporting issues. Keep databases, configuration, cookies and full logs private.
+
+### HTTP 409 after switching databases
+
+Reload the account list and confirm the database and selection before proceeding. Never replay an old deletion request automatically. For an editor conflict, save your draft separately and reload the current mailbox file. See [Storage](docs/storage.md).
+
+### When the home page and health endpoint disagree
+
+```mermaid
+flowchart TD
+    A["Home page unavailable"] --> B{"Health endpoint responds?"}
+    B -->|No| C["Check process and port"]
+    B -->|Yes| D["Read the home page error"]
+    D --> E["Missing build, inspect dist"]
+    D --> F["Auth error, inspect settings"]
+```
+
+During development, Vite serves port 5173 and FastAPI serves port 8092. After a React source edit, port 8092 still serves the last build.
+
+## Project structure
+
+```mermaid
+flowchart TD
+    A["GUI / CLI"] --> B["grok_register_ttk.py"]
+    C["React WebUI"] --> D["web/server.py"]
+    D --> B
+    B --> E["app_config.py"]
+    B --> F["registration_flow.py"]
+    F --> G["storage/account_service.py"]
+    G --> H["SQLite"]
+    G --> I["TXT"]
+```
+
+### Where to start reading
+
+| Change | Entry points and invariants |
+| --- | --- |
+| Configuration | [app_config.py](app_config.py) separates structural checks from run requirements. Keep templates and UI fields in sync |
+| Interfaces | [GUI and CLI](grok_register_ttk.py) and the [web API](web/server.py) share the task engine. [App.tsx](frontend/src/app/App.tsx) coordinates UI state |
+| Browser and tasks | [Flow](registration_flow.py) determines stages and outcomes. [Parallel coordination](registration_parallel.py) manages workers. Preserve diagnostics for uncertain submissions |
+| Data | [Persistence](storage/account_service.py) commits SQLite before TXT export. [Legacy import](storage/legacy_import.py) handles older files. See [database.py](storage/database.py) for migrations |
+| Access | [Sessions](web/auth.py) work together with [request checks](web/server.py). Update [frontend types](frontend/src/lib/api.ts) when changing endpoints |
+
+### Before submitting a change
+
+From the repository root in an active Python virtual environment, run:
+
+```bash
+python -m pip install -r requirements-web.txt pytest
+python -m pytest -q tests/test_documentation_contracts.py
+python -m pytest -q
+```
+
+[CI](.github/workflows/tests.yml) covers Python 3.9 and 3.13, frontend builds, cross-browser checks and Docker. Headless Linux GUI layout tests use Xvfb. See [frontend development](frontend/README.md) for npm commands. Use isolated test data and check diffs for credentials, personal data and screenshots.
+
+## Working with AI agents
+
+Give the agent a task, relevant files and acceptance criteria. Check the current branch and working tree before selecting a starting point below.
+
+```bash
+git status --short --branch
+git diff --stat
+git diff --cached --stat
+```
+
+### Match a task to source and tests
+
+| Task | Read first | Check |
+| --- | --- | --- |
+| Docs and examples | [config.example.json](config.example.json) | [test_documentation_contracts.py](tests/test_documentation_contracts.py) |
+| Configuration defaults | [DEFAULT_CONFIG](app_config.py) | [test_storage_config.py](tests/test_storage_config.py) |
+| Health checks | [run_health_checks](preflight.py) | [test_preflight.py](tests/test_preflight.py) |
+| Overview layout | [OverviewPage](frontend/src/app/WorkspaceViews.tsx) · [CSS](frontend/src/styles.css) | [contracts.test.mjs](frontend/tests/contracts.test.mjs) |
+| Login and sessions | [auth.py](web/auth.py) · [server.py](web/server.py) | [test_web_auth.py](tests/test_web_auth.py) |
+| Database migrations | [Database](storage/database.py) | [test_database.py](tests/test_database.py) |
+| Legacy import | [legacy_import.py](storage/legacy_import.py) | [test_legacy_import.py](tests/test_legacy_import.py) |
+| Pending recovery | [retry_pending_file](account_outputs.py) | [test_pending_recovery.py](tests/test_pending_recovery.py) |
+
+### Run focused checks
+
+Start in the repository root with development dependencies installed. Choose the commands that match your change.
+
+```bash
+# Docs and configuration examples
+python -m unittest tests.test_documentation_contracts
+
+# Persistence and recovery
+python -m unittest tests.test_database tests.test_account_service tests.test_pending_recovery
+```
+
+For frontend changes, install npm dependencies and check component contracts, types and the build in `frontend`.
+
+```bash
+cd frontend
+npm install
+npm test
+npm run build
+cd ..
+```
+
+### Copyable task brief
 
 ```text
-.
-├── grok_register_ttk.py       # GUI / CLI entry point and main adapter layer
-├── registration_flow.py       # Shared GUI / CLI / WebUI registration state machine, batch orchestration, and stage-aware retries
-├── registration_parallel.py   # Optional multi-worker concurrency coordinator
-├── registration_browser.py    # Chromium registration-page state and submission logic
-├── browser_runtime.py         # Shared HTTP, Chromium Options, and proxy injection
-├── proxy_pool.py              # Compatibility export layer for proxy_pool_v3
-├── proxy_pool_v3.py           # Proxy-pool core: Source, Lease, health, cooldown, refresh, and Probe
-├── proxy_bridge.py            # HTTP/HTTPS/SOCKS → localhost HTTP proxy bridge and Chromium compatibility
-├── proxy_protocols.py         # HTTP/SOCKS/VLESS/VMess/Trojan/HY2/TUIC/SS subscription parsing
-├── proxy_protocol_runtime.py  # Native bridge / sing-box lazy runtime and idle cache
-├── mail_service.py            # Four temporary email services
-├── app_config.py              # Default configuration, validation, loading, and saving
-├── account_outputs.py         # Account, pending, and token outputs
-├── sso_risk.py                # SSO risk screening and quarantine
-├── outlook_mail.py            # Outlook IMAP / Graph verification-code retrieval
-├── outlook_mailbox_pool.py    # Outlook pool and OAuth refresh-token updates
-├── cpa_export.py              # CPA/OIDC export entry point
-├── cpa_xai/                   # CPA browser, OAuth, proxy helpers, and credential writing
-├── frontend/
-│   ├── src/app/               # React pages, account management, task history, and configuration fields
-│   ├── src/lib/               # TypeScript API contracts
-│   └── package.json           # React / TypeScript / Vite
-├── web/
-│   └── server.py              # FastAPI WebUI control layer
-├── docs/proxy-pool.en.md      # Detailed proxy-pool documentation
-├── config.example.json        # Complete configuration example
-├── requirements.txt           # Core dependencies
-├── requirements-web.txt       # Optional WebUI dependencies
-└── tests/                     # Unit and compatibility regression tests
+Goal: fix [reproducible symptom]. Expected behavior: [observable outcome].
+Scope: start with [entry file or symbol] and [related test]. Trace the actual calls.
+Reproduce with temporary files and synthetic data. Confirm the symptom first.
+Make a focused change. Preserve unrelated edits and avoid private settings or accounts.
+Verify with [test command] and [edge case]. Check desktop and mobile for UI changes.
+Report changed files, rationale, test results and anything still unverified.
 ```
 
-## FAQ
+### Example task: correct a documented default
 
-### Why does the CLI still open a browser?
+1. Find the field in `app_config.py` and compare the full and Docker templates.
+2. Distinguish the application default, container override and user setting.
+3. Correct the affected text in both READMEs and the relevant guides.
+4. Run the documentation tests, check relative links and examples, and report the commands used.
 
-The CLI only skips the Tk GUI. Registration-page interactions, verification-code submission, and SSO cookie retrieval still depend on a real Chromium / Chrome browser.
+## Guides
 
-### What should I do if the GUI does not start?
-
-Make sure your Python environment includes Tkinter. Linux distributions may require installing `python3-tk` separately. You can also use the CLI or WebUI instead.
-
-### Why are advanced-protocol nodes shown as unavailable?
-
-VLESS / VMess / Trojan / Hysteria2 / TUIC / Shadowsocks require a local sing-box installation. By default, the project searches the system `PATH`; you can also set `proxy_singbox_path` in the WebUI / `config.json`. HTTP/HTTPS/SOCKS are unaffected.
-
-### Why are some V2Ray subscription nodes skipped?
-
-The WebUI shows subscription protocol counts and parsing errors. Unmappable transports or invalid URIs cause only the affected node to be skipped; other valid nodes in the same subscription are unaffected. See [`docs/proxy-pool.en.md`](docs/proxy-pool.en.md) for the complete mapping scope.
-
-### Why can the GUI / WebUI open when the configuration file is incomplete?
-
-Configuration saving and runtime validation are separate. The interface can open and let you edit configuration first; the required fields for currently enabled services are checked only when registration starts.
-
-### What if grok2api or CPA fails after registration succeeds?
-
-The account itself still counts as successfully registered. These errors are counted only as post-processing warnings.
-
-### Will an NSFW enablement failure discard the account?
-
-No. NSFW is optional; the account is still saved if that step fails.
-
-### Why does the proxy pool display usernames and passwords?
-
-The current WebUI is designed for personal/local deployment and displays complete proxy nodes and authentication information. Do not expose the WebUI to untrusted networks.
-
-### Where can I find more detailed proxy-pool parameters?
-
-See [`docs/proxy-pool.en.md`](docs/proxy-pool.en.md).
-
-### Why does an account go into pending?
-
-A normal `accounts_*.txt.pending.jsonl` file records registered accounts whose main result could not be saved. Use `retry-pending` to recover them without re-registering. If the pending write also fails, an error is logged and downstream publishing stops; this command cannot recover a result that was never queued.
-
-If the file is `<sso_risk_rejected_file>.pending.jsonl`, the account was explicitly identified by risk screening but could not be written to the main quarantine file. This is a separate risk pending queue and cannot be recovered with the normal `retry-pending`.
+| Topic | Documentation |
+| --- | --- |
+| Configuration | [Fields, email and integrations](docs/configuration.en.md) · [Proxy pool](docs/proxy-pool.en.md) · [Experimental AdsPower integration](docs/adspower-cli.en.md) |
+| Deployment and access | [Docker](docs/docker.en.md) · [WebUI login and reverse proxy](docs/webui-auth.en.md) |
+| Data and recovery | [Results and pending files](docs/results.en.md) · [SQLite](docs/storage.md) · [Reauthentication](docs/reauthentication.en.md) |
+| Support | [Health checks](docs/health-check.en.md) · [Troubleshooting](docs/troubleshooting.en.md) · [File a redacted issue](https://github.com/AaronL725/grok-register/issues) |
+| Contributing | [Modules and tests](docs/development.en.md) · [Frontend development](frontend/README.md) |
 
 ## License
 

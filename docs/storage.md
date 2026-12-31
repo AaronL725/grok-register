@@ -1,8 +1,14 @@
 # SQLite storage
 
+[Project home](../README.en.md) · [简体中文](storage.zh.md)
+
 The application database defaults to `./data/grok-register.sqlite3` and can be changed with `database_path` in `config.json`.
 
 The storage package uses Python's built-in `sqlite3` module. It enables foreign keys, a 30-second busy timeout, and WAL mode. Schema changes are tracked with SQLite's `user_version`; a database created by a newer application version is rejected rather than silently modified.
+
+## Before restoring a backup
+
+Stop every process using the database. Keep the main database and WAL from the same snapshot together. See [Docker backups](docker.en.md) for named volumes. If only the legacy export failed, check [saved results](results.en.md) before restoring anything.
 
 ## Schema
 
@@ -12,7 +18,8 @@ The storage package uses Python's built-in `sqlite3` module. It enables foreign 
 - `account_artifacts`: paths to related files such as legacy account exports.
 - `legacy_imports`: source file fingerprints used to avoid rescanning unchanged legacy files.
 - `account_tombstones`: one-way hashes that prevent explicitly deleted accounts from being restored by a later legacy import.
-- `job_runs`: reserved for non-registration background jobs.
+- `job_runs` and `job_accounts`: [reauthentication jobs](reauthentication.en.md) and per-account outcomes.
+- `account_id_sequence`: last assigned account ID, maintained in the insert transaction.
 
 An account is identified by the case-insensitive email address plus its exact SSO value. Schema version 8 adds a persistent account ID sequence, initialized from the highest existing ID. New account IDs are allocated in the same SQLite transaction as the insert and are not reused after deletion. Existing account IDs and foreign keys remain unchanged. A native registration updates the account's latest registration batch and provider metadata when the same identity already exists.
 
@@ -49,7 +56,7 @@ The local WebUI exposes SQLite-backed endpoints:
 
 Failed and retrying browser attempts capture a screenshot before final browser cleanup. Screenshots are stored under `diagnostics/registration/` beside the configured SQLite database (under `data/diagnostics/registration/` by default). On POSIX systems, the directory and files use `0700` and `0600` permissions; screenshot errors are logged but never replace the original registration result. Attempts that fail before an account exists remain discoverable through the batch-attempt endpoint.
 
-Account endpoints that expose or mutate account data require same-origin local WebUI requests. Account list responses omit passwords and SSO values; account details, attempt tracebacks, screenshot paths, and explicit exports are sensitive and remain local-only.
+Account endpoints that expose or mutate account data require same-origin local WebUI requests. Account list responses omit passwords and SSO values; account details, attempt tracebacks, screenshot paths, and explicit exports are sensitive and must be protected even when using [authenticated access](webui-auth.en.md).
 
 ## Local file editor
 

@@ -1,8 +1,14 @@
 # 注册代理池
 
-<p><strong>简体中文</strong> | <a href="proxy-pool.en.md">English</a></p>
+[项目首页](../README.md) · [English](proxy-pool.en.md)
 
 代理池是注册流程的可选网络层。默认 `proxy_mode=auto`，沿用 `proxy` 指定的单代理（留空则直连）；选择 `single` 或 `pool` 才启用账号级 Proxy Lease、节点调度与健康反馈。
+
+## 阅读顺序
+
+- 核对配置时，先查看[配置参考](configuration.md)和本文的配置表。
+- 排查状态差异时，区分探测结果、运行时反馈与持久化状态。一次探测无法证明整个流程成功。
+- 分享诊断前请清除节点地址中的凭据、订阅链接及访问令牌。
 
 ## 核心原则
 
@@ -14,7 +20,7 @@
 - **Source-scoped Last-Known-Good**：文件源和订阅源独立刷新；单个源临时刷新失败时保留该源最近一次成功节点。
 - **默认兼容**：`auto` / `direct` 仍走历史路径，不强制启用 managed proxy 行为。
 
-## 统一网络出口
+### 统一网络出口
 
 `single` / `pool` 模式下：
 
@@ -97,7 +103,7 @@ Fallback 只发生在新 attempt 开始前，不会在注册过程中切换 IP�
 
 `proxy_pool_endpoint_mode` 可选 `fixed`（固定节点）、`rotating`（旋转入口）和 `auto`（默认）。`auto` 仅将**含 `{account}` 的原生代理 URI** 识别为旋转入口，其余按固定节点处理。
 
-## 注册阶段与安全重试
+### 注册阶段与安全重试
 
 | 阶段 | 处理方式 |
 | --- | --- |
@@ -128,7 +134,7 @@ Shadowsocks / ss
 
 Shadowsocks 支持常见 SIP002 / legacy Base64 URI；当前内置支持常见 AEAD / 2022 method，不支持的 plugin 或 method 会明确报错，不会静默降级。
 
-## 原生代理 URI 规范化
+### 原生代理 URI 规范化
 
 HTTP/HTTPS/SOCKS 原生代理必须表示明确的 proxy endpoint：
 
@@ -144,7 +150,7 @@ scheme://[user:password@]host:port
 - `{account}` 最多出现一次，并且只允许出现在代理 username 中；
 - `socks://` 规范化为 `socks5://`。
 
-## SOCKS DNS 语义
+### SOCKS DNS 语义
 
 共享 bridge 明确区分：
 
@@ -160,13 +166,13 @@ socks5h://
 
 SOCKS4 / SOCKS4A 同样分别保持 local / remote DNS 语义。
 
-## 运行时空闲缓存
+### 运行时空闲缓存
 
 Runtime 仍然按需创建，不会因为订阅里有大量节点就一次性启动大量 bridge / sing-box。
 
 引用数降至 0 后，runtime 默认缓存 **120 秒、最多 32 个**（`proxy_runtime_idle_ttl_sec`、`proxy_runtime_cache_max`）。有效期内可复用；超时、缓存淘汰或 Manager 关闭时清理。将 TTL 设为 `0` 则立即关闭。
 
-## Base64、订阅刷新与 Last-Known-Good
+### Base64、订阅刷新与 Last-Known-Good
 
 `proxy_pool_file` 和 `proxy_pool_subscription_url` 支持：
 
@@ -196,7 +202,7 @@ subscription → 保留上一次成功 generation，并标记 stale
 
 不会因为另一个 source 正常刷新而把失败 source 的最近成功节点清空。
 
-## 订阅目标限制（可选）
+### 订阅目标限制（可选）
 
 `proxy_pool_subscription_public_only=true` 时，订阅初始 URL 和每一次 HTTP redirect 都会重新检查目标：
 
@@ -224,7 +230,7 @@ HTTP 2xx
 
 否则判定为 `unhealthy`，解决“200 但响应格式异常/没有 IP”造成的 false positive。
 
-## 根据 Probe 结果选择节点
+### 根据 Probe 结果选择节点
 
 节点调度先满足：
 
@@ -245,9 +251,9 @@ Tier 2: recent unhealthy
 
 优先从更好 tier 中做 affinity / health / inflight 选择。Recent unhealthy 是 **soft deprioritize**，不是永久 hard ban；当它是唯一可选节点时仍可继续尝试。
 
-## Fixed 与 Rotating 健康模型
+### Fixed 与 Rotating 健康模型
 
-### Fixed node
+#### Fixed node
 
 真实成功：
 
@@ -274,7 +280,7 @@ health = max(0.05, health * 0.7)
 30s → 60s → 120s → 240s → 480s → 最大 600s
 ```
 
-### Rotating gateway
+#### Rotating gateway
 
 旋转入口不显示固定节点 Health，也不因单次坏出口执行 gateway-wide cooldown。它记录：
 
@@ -286,13 +292,13 @@ gateway_success_rate
 
 这样不会让一个经常更换出口的 gateway 因成功样本而长期误显示成 `Health=1.0`。
 
-### Business sample 去重
+#### Business sample 去重
 
 一个 account attempt 最多贡献一个业务健康样本。成功后又发生 suspected failure probe 时，不会把同一 attempt 重复统计成两个业务样本。
 
 **配置/认证错误不属于业务健康样本。** 它只增加 `configuration_failures` 并将节点标记为不可用，不降低 Health、不增加 `business_samples`、不进入指数 transport cooldown。
 
-## 五类失败语义
+### 五类失败语义
 
 网络反馈分为：
 
@@ -302,7 +308,7 @@ gateway_success_rate
 4. **suspected_transport**：TLS、EOF、reset、timeout 等可能来自代理也可能来自目标链路的问题；先立即复测，只有复测也失败才处罚。
 5. **application**：401、429、OAuth 正常状态、业务参数等应用层问题；不处罚代理节点。
 
-## Bridge 故障诊断
+### Bridge 故障诊断
 
 LocalProxyBridge 不再只把内部异常吞成 EOF，而会记录结构化 failure kind，例如：
 
@@ -321,7 +327,7 @@ bridge
 
 ProxyPool 优先使用这些 structured diagnostics 分类；字符串匹配只作为 fallback。
 
-## NSFW / CPA 后处理
+### NSFW / CPA 后处理
 
 NSFW 或 CPA 失败不会丢弃或重新注册已确认的账号。**CPA 默认开启且同步执行**；没有显式 `cpa_proxy` 时，它沿用当前注册租约，导出耗时会占用该 worker 和租约。
 
@@ -330,7 +336,7 @@ NSFW 或 CPA 失败不会丢弃或重新注册已确认的账号。**CPA 默认�
 - compatibility/config/application → 按对应类别处理；
 - CPA 显式 `cpa_proxy` 和 Registration Lease 均先转换成 HTTP-compatible endpoint，避免 raw SOCKS 被直接交给不支持该 scheme 的网络组件。
 
-## Registration-path preflight（可选）
+### Registration-path preflight（可选）
 
 提供非破坏性的节点路径预检：
 
@@ -355,7 +361,7 @@ proxy_pool_preflight_enabled = false
 
 关闭该入口。
 
-## 健康状态持久化（可选）
+### 健康状态持久化（可选）
 
 默认：
 

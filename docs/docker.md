@@ -1,5 +1,9 @@
 # Docker 部署
 
+[项目首页](../README.md) · [English](docker.en.md)
+
+配置来自 [Compose 文件](../compose.yaml) 和[首次启动脚本](../docker/entrypoint.sh)。已存在的配置卷不会随镜像重建而重置。
+
 Docker 版本提供 **React WebUI + FastAPI + headless Chromium**。容器不提供 Tk GUI。
 
 ## 要求
@@ -15,7 +19,8 @@ Docker 版本提供 **React WebUI + FastAPI + headless Chromium**。容器不提
 
 ```bash
 docker compose up -d --build
-docker compose logs -f app
+docker compose ps
+docker compose logs --tail=50 app
 ```
 
 打开：
@@ -54,7 +59,9 @@ docker compose up -d --no-build
 
 将 `latest` 替换为指定版本（例如 `1.2.3` 或 `1.2.3-rc.1`），即可固定使用某个发布版本。稳定版会生成 `v1.2.3`、`1.2.3`、`1.2`、`1`、`latest` 和 `sha-<commit>` 标签；预发布版保留版本标签及 SHA 标签，不会更新 `latest`。
 
-创建并推送版本标签即可触发自动发布：
+### 维护者发布流程
+
+以下命令会触发发布，部署现有镜像时请跳过。
 
 ```bash
 git tag -a v1.2.3 -m "v1.2.3"
@@ -76,13 +83,15 @@ Compose 创建两个命名卷：
 
 **不要执行 `docker compose down -v`，除非确实要删除全部持久化数据。**
 
-查看配置：
+### 检查配置卷
+
+检查文件是否可读，避免将配置中的密钥打印到终端。
 
 ```bash
-docker compose exec app cat /app/config/config.json
+docker compose exec app test -r /app/config/config.json
 ```
 
-也可以将本地配置文件复制进容器：
+以下操作会覆盖容器配置。先备份原文件并核对容器路径，再按需执行。
 
 ```bash
 docker compose cp ./config.json app:/app/config/config.json
@@ -90,7 +99,9 @@ docker compose exec -u root app chown grok:grok /app/config/config.json
 docker compose restart app
 ```
 
-备份配置与数据：先结束正在执行的任务并停止所有使用这些数据卷的服务。SQLite 使用 WAL 模式，运行中直接归档数据目录不能保证一致性。以下命令在服务停止期间通过一次性容器只读归档持久化卷：
+### 备份与恢复
+
+先结束正在执行的任务并停止所有使用这些数据卷的服务。SQLite 使用 WAL 模式，运行中直接归档数据目录不能保证一致性。以下命令在服务停止期间通过一次性容器只读归档持久化卷：
 
 ```bash
 docker compose stop app

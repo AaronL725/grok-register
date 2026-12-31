@@ -11,7 +11,7 @@ import re
 import secrets
 import tempfile
 import threading
-from typing import Optional, Union
+from typing import Union
 
 from filelock import FileLock
 

@@ -1,22 +1,25 @@
 # Grok Register React WebUI
 
+[Project home](../README.en.md) · [简体中文](README.zh.md)
+
 The local control plane uses React 19, TypeScript and Vite. FastAPI remains the API owner and serves the compiled frontend from `frontend/dist`. Build the frontend before opening the WebUI. If the build is missing, the root URL returns HTTP 503 with build instructions; API routes remain available for development. Docker images already include the compiled frontend.
 
 ## Requirements
 
-Node.js 22.12 or newer.
+Use Node.js 22.12+ and an active Python virtual environment. Start in the repository root.
 
 ## Build
 
 ~~~bash
+python -m pip install -r requirements-web.txt
 cd frontend
 npm install
-npm run typecheck
 npm test
 npm run build
+cd ..
 ~~~
 
-Start the local API server as usual:
+The build includes type checking. Run `npm run typecheck` inside `frontend` for a separate check. From the repository root start the API server:
 
 ~~~bash
 python -m web.server
@@ -26,7 +29,7 @@ Then open http://127.0.0.1:8092. The server automatically serves the React build
 
 ## Development
 
-Run the API server and Vite in separate terminals:
+After installation, start each terminal in the repository root. Run the API server in the first terminal and Vite in the second:
 
 ~~~bash
 python -m web.server
@@ -34,13 +37,14 @@ python -m web.server
 
 ~~~bash
 cd frontend
-npm install
 npm run dev
 ~~~
 
 Vite serves the frontend at http://127.0.0.1:5173 and proxies API requests to http://127.0.0.1:8092.
 
 The React frontend provides configuration, registration control, dependency checks, proxy pool and Outlook mailbox workflows, alongside account management, reauthentication and job history. The Python GUI and CLI remain available.
+
+Changes appear on port 5173 during development. Port 8092 serves the last build. See [Vite configuration](vite.config.ts), [UI state](src/app/App.tsx), [API types](src/lib/api.ts) and [styles](src/styles.css).
 
 ## Visual system
 
@@ -59,4 +63,4 @@ The existing browser smoke exercises all seven pages and writes real Chromium de
 
 ### Visual review procedure
 
-The cross-browser fixture run now saves screenshots for both languages and themes at desktop and mobile sizes. Review the generated artifacts alongside the Chromium full-page captures. These are review candidates, not approved golden images. A stable pixel-diff baseline must be reviewed and accepted before it can serve as an automated visual regression oracle. No live third-party requests or real jobs are required for these checks.
+The cross-browser fixture run now saves screenshots for both languages and themes at desktop and mobile sizes. Review the generated artifacts alongside the Chromium full-page captures. These are review candidates, not approved golden images. The [comparison script](tests/visual_compare.py) checks selected reference images. Review changes before updating any reference. No live third-party requests or real jobs are required for these checks.

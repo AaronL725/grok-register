@@ -1,8 +1,14 @@
 # Registration Proxy Pool
 
-<p><a href="proxy-pool.md">简体中文</a> | <strong>English</strong></p>
+[Project home](../README.en.md) · [简体中文](proxy-pool.md)
 
 The proxy pool is an optional network layer. By default, `proxy_mode=auto` uses the configured `proxy` or a direct connection when empty. Selecting `single` or `pool` enables account-level Proxy Leases, node scheduling, and health feedback.
+
+## Reading this reference
+
+- Compare the [configuration reference](configuration.en.md) with the settings table below.
+- Distinguish probe results, runtime feedback and persisted state. One successful probe cannot establish end-to-end success.
+- Remove embedded credentials, subscription URLs and tokens before sharing diagnostics.
 
 ## Core Principles
 
@@ -14,7 +20,7 @@ The proxy pool is an optional network layer. By default, `proxy_mode=auto` uses 
 - **Source-scoped Last-Known-Good**: file and subscription sources refresh independently; if one source temporarily fails to refresh, its most recent successful node set is retained.
 - **Backward compatibility by default**: `auto` / `direct` continue to use the legacy path and do not force managed-proxy behavior.
 
-## Unified Network Exit
+### Unified Network Exit
 
 In `single` / `pool` mode:
 
@@ -97,7 +103,7 @@ Fallback is applied only before a new attempt, never in the middle of a registra
 
 `proxy_pool_endpoint_mode` supports `fixed`, `rotating`, and `auto` (default). In `auto`, **only native proxy URIs containing `{account}`** are classified as rotating gateways; other nodes are treated as fixed.
 
-## Registration Stages and Safe Retries
+### Registration Stages and Safe Retries
 
 | Stage | Handling |
 | --- | --- |
@@ -128,7 +134,7 @@ Advanced protocols are converted on demand by sing-box into a local HTTP endpoin
 
 Shadowsocks supports common SIP002 / legacy Base64 URIs. The built-in implementation currently supports common AEAD / 2022 methods; unsupported plugins or methods produce explicit errors rather than silently degrading.
 
-## Native URI Normalization
+### Native URI Normalization
 
 Native HTTP/HTTPS/SOCKS proxies must identify an explicit proxy endpoint:
 
@@ -144,7 +150,7 @@ Rules:
 - `{account}` may appear at most once and only in the proxy username.
 - `socks://` is normalized to `socks5://`.
 
-## SOCKS DNS Semantics
+### SOCKS DNS Semantics
 
 The shared bridge explicitly distinguishes:
 
@@ -160,13 +166,13 @@ socks5h://
 
 SOCKS4 / SOCKS4A likewise preserve local / remote DNS semantics respectively.
 
-## Runtime Idle Cache
+### Runtime Idle Cache
 
 Runtimes are still created lazily; a large subscription does not cause a large number of bridge / sing-box runtimes to start all at once.
 
 After its reference count reaches 0, a runtime is cached for **120 seconds, up to 32 entries** by default (`proxy_runtime_idle_ttl_sec`, `proxy_runtime_cache_max`). It can be reused until expiry, eviction, or Manager shutdown. Set the TTL to `0` for immediate shutdown.
 
-## Base64, Subscription Refresh, and Last-Known-Good
+### Base64, Subscription Refresh, and Last-Known-Good
 
 `proxy_pool_file` and `proxy_pool_subscription_url` support:
 
@@ -196,7 +202,7 @@ subscription → retain the last successful generation and mark it stale
 
 A successful refresh from one source does not clear the most recent successful nodes from another source that temporarily failed.
 
-## Subscription Target Restrictions (Optional)
+### Subscription Target Restrictions (Optional)
 
 When `proxy_pool_subscription_public_only=true`, the initial subscription URL and every HTTP redirect are revalidated:
 
@@ -224,7 +230,7 @@ HTTP 2xx
 
 Otherwise it is marked `unhealthy`, preventing false positives such as "HTTP 200 but malformed response / no IP".
 
-## Probe-Aware Soft Selection
+### Probe-Aware Soft Selection
 
 Node scheduling first requires:
 
@@ -245,9 +251,9 @@ Tier 2: recent unhealthy
 
 Affinity / health / inflight selection is performed from the best available tier first. Recent unhealthy status is a **soft deprioritization**, not a permanent hard ban; if it is the only available node, it may still be tried.
 
-## Fixed and Rotating Health Models
+### Fixed and Rotating Health Models
 
-### Fixed node
+#### Fixed node
 
 Real registration success:
 
@@ -274,7 +280,7 @@ Cooldown:
 30s → 60s → 120s → 240s → 480s → max 600s
 ```
 
-### Rotating gateway
+#### Rotating gateway
 
 A rotating gateway does not display fixed-node Health and does not apply a gateway-wide cooldown because of one bad exit. It records:
 
@@ -286,13 +292,13 @@ gateway_success_rate
 
 This prevents a gateway that frequently changes exits from appearing permanently as `Health=1.0` simply because it accumulated successful samples.
 
-### Business sample deduplication
+#### Business sample deduplication
 
 A single account attempt contributes at most one business-health sample. If a suspected failure probe occurs after a successful attempt, that attempt is not counted twice as two business samples.
 
 **Configuration/authentication errors are not business-health samples.** They increment `configuration_failures` and mark the node unavailable, but do not reduce Health, increment `business_samples`, or enter exponential transport cooldown.
 
-## Five Failure Categories
+### Five Failure Categories
 
 Network feedback is divided into five categories:
 
@@ -302,7 +308,7 @@ Network feedback is divided into five categories:
 4. **suspected_transport**: TLS, EOF, reset, timeout, and similar errors that may come from either the proxy or target path; the node is immediately reprobed and is penalized only if that reprobe also fails.
 5. **application**: application-layer conditions such as 401, 429, normal OAuth states, or business parameters; proxy-node Health is not penalized.
 
-## Structured Bridge Diagnostics
+### Structured Bridge Diagnostics
 
 LocalProxyBridge no longer swallows internal exceptions as generic EOFs. It records structured failure kinds such as:
 
@@ -321,7 +327,7 @@ bridge
 
 ProxyPool prioritizes these structured diagnostics for classification; string matching is only a fallback.
 
-## NSFW / CPA Post-Processing
+### NSFW / CPA Post-Processing
 
 NSFW or CPA failures do not discard or re-register confirmed accounts. **CPA export is enabled by default and runs synchronously**; unless an explicit `cpa_proxy` is set, it holds the registration worker and Proxy Lease until export finishes.
 
@@ -330,7 +336,7 @@ NSFW or CPA failures do not discard or re-register confirmed accounts. **CPA exp
 - compatibility/config/application → handle according to the corresponding category.
 - Both an explicit CPA `cpa_proxy` and the Registration Lease are first converted to HTTP-compatible endpoints, preventing raw SOCKS URLs from being passed directly to network components that do not support that scheme.
 
-## Registration-Path Preflight (Optional)
+### Registration-Path Preflight (Optional)
 
 A non-destructive node-path preflight is provided for:
 
@@ -353,7 +359,7 @@ Manual preflight is disabled while a task is running. It can be turned off entir
 proxy_pool_preflight_enabled = false
 ```
 
-## Health-State Persistence (Optional)
+### Health-State Persistence (Optional)
 
 Default:
 
