@@ -52,44 +52,51 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
 - [Acknowledgments](#acknowledgments)
 - [Star History](#star-history)
 
-## Sponsors
+## ❤️ Sponsors
+
+<sub>│&nbsp; For advertising partnerships, contact me: <a href="https://qm.qq.com/q/jnxElRk2Zy"><strong><code>2309501984</code></strong></a></sub>
+
+<details open>
+<summary>Click to collapse</summary>
 
 <table width="100%">
   <tr>
-    <td width="50%" align="center" valign="middle">
+    <td width="100%">
       <a href="https://www.ipwo.net/?ref=githubgrokregister">
-        <img alt="IPWO Residential Proxies" src="./assets/ipwo-banner.png" width="100%" />
+        <img alt="IPWO Residential Proxies" src="./assets/ipwo-banner-rounded.svg" width="100%" />
       </a>
-    </td>
-    <td width="50%" align="center" valign="middle">
-      <a href="https://www.adspower.net/share/ZD0o6F">
-        <img alt="AdsPower Antidetect Browser" src="./assets/adspower-banner.png" width="100%" />
-      </a>
+      <p><sub>Need reliable residential IPs? Try <a href="https://www.ipwo.net/?ref=githubgrokregister">IPWO</a> residential proxies.<br>
+        Coverage in <strong><code>195+</code></strong> countries and regions<br>
+        Genuine residential IPs<br>
+        Supports HTTP / HTTPS / SOCKS5<br>
+        Static IPs from <strong><code>CNY 9.9 per IP per month</code></strong><br>
+        Ideal for automated registration, account management, data collection and cross-border business. Works with browser automation tools and proxy pools. Try it for free and use code <strong><code>0205</code></strong> to save <strong><code>10%</code></strong></sub></p>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <p><sub>Need reliable residential IPs? Try <a href="https://www.ipwo.net/?ref=githubgrokregister">IPWO</a> residential proxies.</sub></p>
-      <p><sub>
-        Coverage across 195+ countries and regions<br>
-        Genuine residential IP resources<br>
-        HTTP / HTTPS / SOCKS5 support<br>
-        Static IPs starting at just CNY 9.9 per IP per month<br>
-        Suitable for automated registration, account management, data collection, and cross-border business scenarios. Flexible integration with browser automation tools and proxy pools. Free trial available. Use discount code: <strong><code>0205</code></strong> to get 10% off.
-      </sub></p>
-    </td>
-    <td width="50%" valign="top">
+    <td width="100%">
+      <a href="https://www.adspower.net/share/ZD0o6F">
+        <img alt="AdsPower Antidetect Browser" src="./assets/adspower-banner-rounded.svg" width="100%" />
+      </a>
       <p><sub>AdsPower Antidetect Browser is a secure multi-account management tool trusted by over 10 million users worldwide.<br>
         Create an independent browser environment for each account and securely manage thousands of accounts on one computer, helping reduce account suspension risks. Suitable for all multi-account and IP isolation scenarios.<br>
-        Register for AdsPower using the link below to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):<br>
-        <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>https://&#8203;www.&#8203;adspower.&#8203;net/&#8203;share/&#8203;ZD0o6F</code></strong></a>
+        Register for AdsPower using this link to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):&nbsp;<a href="https://www.adspower.net/share/ZD0o6F"><strong><code>ZD0o6F</code></strong></a>
       </sub></p>
     </td>
   </tr>
   <tr>
-    <td colspan="2"><sub>For advertising partnerships, contact me: <strong><code>2309501984</code></strong></sub></td>
+    <td width="100%">
+      <a href="https://vmcardio.com/zh/register?code=OPLFY8E5WC">
+        <img alt="VMcard · Virtual cards for AI subscription services" src="./assets/vmcard-banner-rounded.svg" width="100%" />
+      </a>
+      <p><sub>VMcard · Virtual cards for AI subscription services<br>
+        VMcard helps AI subscription agencies and API relay operators manage individual and bulk subscriptions for ChatGPT Plus/Pro, Claude, Gemini, Cursor and other AI services. Choose from Visa and Mastercard BINs across multiple regions, top up with USDT, issue cards in bulk and automate management via API. Card issuance costs <strong><code>$1/card</code></strong> and the top-up fee is <strong><code>1%</code></strong>. Contact the <a href="https://t.me/Vmcardio_yuki">business manager</a> with your transaction history to request a custom rate.
+      </sub></p>
+    </td>
   </tr>
 </table>
+
+</details>
 
 ## Features
 
