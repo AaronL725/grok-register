@@ -52,7 +52,12 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
 - [Acknowledgments](#acknowledgments)
 - [Star History](#star-history)
 
-## Sponsors
+## ❤️ Sponsors
+
+<sub>│&nbsp; For advertising partnerships, contact me: <a href="https://qm.qq.com/q/jnxElRk2Zy"><strong><code>2309501984</code></strong></a></sub>
+
+<details open>
+<summary>Click to collapse</summary>
 
 <table width="100%">
   <tr>
@@ -68,9 +73,6 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
         Ideal for automated registration, account management, data collection and cross-border business. Works with browser automation tools and proxy pools. Try it for free and use code <strong><code>0205</code></strong> to save <strong><code>10%</code></strong></sub></p>
     </td>
   </tr>
-</table>
-
-<table width="100%">
   <tr>
     <td width="100%">
       <a href="https://www.adspower.net/share/ZD0o6F">
@@ -78,14 +80,10 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
       </a>
       <p><sub>AdsPower Antidetect Browser is a secure multi-account management tool trusted by over 10 million users worldwide.<br>
         Create an independent browser environment for each account and securely manage thousands of accounts on one computer, helping reduce account suspension risks. Suitable for all multi-account and IP isolation scenarios.<br>
-        Register for AdsPower using the link below to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):<br>
-        <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>ZD0o6F</code></strong></a>
+        Register for AdsPower using this link to claim a free one-week membership with 10 browser profiles (manually activate it via “Free Trial” in the lower-left corner of the client):&nbsp;<a href="https://www.adspower.net/share/ZD0o6F"><strong><code>ZD0o6F</code></strong></a>
       </sub></p>
     </td>
   </tr>
-</table>
-
-<table width="100%">
   <tr>
     <td width="100%">
       <a href="https://vmcardio.com/zh/register?code=OPLFY8E5WC">
@@ -98,7 +96,7 @@ Grok Register is a Python-and-Chromium registration automation tool with GUI, CL
   </tr>
 </table>
 
-<sub>│&nbsp; For advertising partnerships, contact me: <a href="https://qm.qq.com/q/jnxElRk2Zy"><strong><code>2309501984</code></strong></a></sub>
+</details>
 
 ## Features
 

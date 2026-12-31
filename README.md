@@ -52,7 +52,12 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
 - [Acknowledgments](#acknowledgments)
 - [Star History](#star-history)
 
-## 赞助商
+## ❤️ 赞助商
+
+<sub>│&nbsp; 广告合作请联系我：<a href="https://qm.qq.com/q/jnxElRk2Zy"><strong><code>2309501984</code></strong></a></sub>
+
+<details open>
+<summary>点击折叠</summary>
 
 <table width="100%">
   <tr>
@@ -68,9 +73,6 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
         适用于自动化注册、账号管理、数据采集及跨境业务场景，可与浏览器自动化工具和代理池灵活搭配。免费试用，折扣码：<strong><code>0205</code></strong> 即可减免<strong><code>10%</code></strong></sub></p>
     </td>
   </tr>
-</table>
-
-<table width="100%">
   <tr>
     <td width="100%">
       <a href="https://www.adspower.net/share/ZD0o6F">
@@ -78,14 +80,10 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
       </a>
       <p><sub>AdsPower指纹浏览器，全球1000万+出海用户优选的多账号安全管理工具。<br>
         为每个账号创建独立浏览器环境，一台电脑就能安全管理上千个账号，有效降低封号风险，适用于一切账号多开和 IP 隔离业务。<br>
-        通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<br>
-        <a href="https://www.adspower.net/share/ZD0o6F"><strong><code>ZD0o6F</code></strong></a>
+        通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<a href="https://www.adspower.net/share/ZD0o6F"><strong><code>ZD0o6F</code></strong></a>
       </sub></p>
     </td>
   </tr>
-</table>
-
-<table width="100%">
   <tr>
     <td width="100%">
       <a href="https://vmcardio.com/zh/register?code=OPLFY8E5WC">
@@ -98,7 +96,7 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
   </tr>
 </table>
 
-<sub>│&nbsp; 广告合作请联系我：<a href="https://qm.qq.com/q/jnxElRk2Zy"><strong><code>2309501984</code></strong></a></sub>
+</details>
 
 ## 项目功能
 
