@@ -10,7 +10,6 @@ from email.header import decode_header
 from email.message import Message
 from email.parser import BytesParser
 from html.parser import HTMLParser
-from typing import Any, Dict, List, Optional, Tuple
 
 from curl_cffi import requests
 from registration_flow import VerificationCodeUnavailable
