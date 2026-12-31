@@ -1,5 +1,7 @@
 # Account reauthentication and authorization recovery
 
+[Project home](../README.en.md) · [简体中文](reauthentication.md)
+
 Existing accounts can be reauthenticated through the official sign-in page, with all job data persisted in SQLite. Only accounts with stored email and password are eligible. Any additional human verification remains manual; the workflow does not bypass platform challenges.
 
 ## Local WebUI API
@@ -10,7 +12,7 @@ Existing accounts can be reauthenticated through the official sign-in page, with
 - `GET /api/reauth/history`: get persisted job history.
 - `GET /api/reauth/jobs/{job_id}`: get a specific job.
 
-PR-06 provides the backend; PR-08 will add the full React UI.
+Use Accounts to select records, follow progress or request cancellation. History shows completed jobs and per-account outcomes. Registration and reauthentication cannot run concurrently.
 
 ## Data handling
 
@@ -23,3 +25,5 @@ Existing CPA and Grok2API functions are reused. Downstream failures are reported
 ## Validation
 
 All tests use FakePage and Mock, with no live registration, account sign-in or external service calls. Actual third-party page compatibility is not established by these tests.
+
+For HTTP 409, check for a busy workspace. If the database changed, reload the account list and review your selection. See [Storage](storage.md).

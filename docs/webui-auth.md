@@ -1,5 +1,7 @@
 # WebUI 登录鉴权
 
+[项目首页](../README.md) · [English](webui-auth.en.md)
+
 WebUI 默认保持仅本机使用，不要求登录。需要把 WebUI 放到反向代理后面供受控设备访问时，可以启用单管理员登录。
 
 ## 启用方式
@@ -49,14 +51,10 @@ export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
 | `POST` | `/api/auth/login` | 使用 JSON `{"username":"...","password":"..."}` 登录 |
 | `POST` | `/api/auth/logout` | 清除当前会话 |
 
-## Docker 示例
+## 部署后检查
 
-```bash
-export GROK_REGISTER_AUTH_USERNAME=admin
-export GROK_REGISTER_AUTH_PASSWORD='replace-with-a-strong-password'
-export GROK_REGISTER_SESSION_SECRET="$(openssl rand -hex 32)"
-export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
-docker compose up -d
-```
+1. 在新浏览器会话打开首页。启用登录后，应先显示登录页。仅检查 `/health` 无法验证登录是否生效。
+2. 登录后确认可以读取配置。若返回 403，核对浏览器地址、代理传递的 Host 与协议。
+3. 退出登录并刷新页面。服务重启也会使旧会话失效。
 
-不要把真实密码、会话密钥或内部域名写入仓库、镜像或提交记录。
+Compose 使用上面的环境变量，修改后从仓库根目录执行 `docker compose up -d`。见 [Docker 部署](docker.md)。请勿提交密码、会话密钥或内部主机名。

@@ -1,5 +1,7 @@
 # WebUI authentication
 
+[Project home](../README.en.md) · [简体中文](webui-auth.md)
+
 The WebUI remains local-only by default and does not require a login. Enable single-admin authentication when the WebUI is placed behind a reverse proxy for controlled remote access.
 
 ## Enabling authentication
@@ -49,14 +51,10 @@ Leaving `GROK_REGISTER_AUTH_PASSWORD` empty preserves local no-auth mode. Config
 | `POST` | `/api/auth/login` | Signs in with JSON `{"username":"...","password":"..."}` |
 | `POST` | `/api/auth/logout` | Clears the current session |
 
-## Docker example
+## Verify the deployment
 
-```bash
-export GROK_REGISTER_AUTH_USERNAME=admin
-export GROK_REGISTER_AUTH_PASSWORD='replace-with-a-strong-password'
-export GROK_REGISTER_SESSION_SECRET="$(openssl rand -hex 32)"
-export GROK_REGISTER_ALLOWED_HOSTS=127.0.0.1,localhost,webui.example.com
-docker compose up -d
-```
+1. Open the home page in a fresh browser session. With authentication enabled, expect the login page. A successful `/health` response cannot verify authentication.
+2. Sign in and check that settings load. For HTTP 403, compare the browser URL with the forwarded host and scheme.
+3. Sign out and refresh. Restarting the server also invalidates existing sessions.
 
-Do not commit real passwords, session secrets, internal hostnames, or account data to the repository, image, or commit history.
+Compose reads the variables above. After changing them, run `docker compose up -d` from the repository root. See [Docker deployment](docker.en.md). Keep passwords, session secrets and internal hostnames out of version control.

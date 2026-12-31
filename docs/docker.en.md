@@ -1,5 +1,9 @@
 # Docker deployment
 
+[Project home](../README.en.md) · [简体中文](docker.md)
+
+See the [Compose file](../compose.yaml) and [first-start script](../docker/entrypoint.sh). Rebuilding the image preserves existing volume settings.
+
 The Docker image provides the **React WebUI, FastAPI, and headless Chromium**. It does not provide the desktop Tk GUI.
 
 ## Requirements
@@ -15,7 +19,8 @@ Run from the repository root:
 
 ```bash
 docker compose up -d --build
-docker compose logs -f app
+docker compose ps
+docker compose logs --tail=50 app
 ```
 
 Open:
@@ -54,7 +59,9 @@ docker compose up -d --no-build
 
 Replace `latest` with a specific version such as `1.2.3` or `1.2.3-rc.1` to pin a release. Stable releases receive `v1.2.3`, `1.2.3`, `1.2`, `1`, `latest`, and `sha-<commit>` tags. Prereleases retain their version and SHA tags but do not update `latest`.
 
-Push a version tag to start an automated release:
+### Maintainer release workflow
+
+Skip this step for deployment. Pushing a version tag triggers a release.
 
 ```bash
 git tag -a v1.2.3 -m "v1.2.3"
@@ -76,13 +83,15 @@ Recreating the container or running `docker compose down` does not remove these 
 
 **Do not run `docker compose down -v` unless you intend to delete all persistent data.**
 
-Inspect the configuration:
+### Check the configuration volume
+
+Verify readability without printing credentials to the terminal.
 
 ```bash
-docker compose exec app cat /app/config/config.json
+docker compose exec app test -r /app/config/config.json
 ```
 
-You can also copy a local configuration into the container:
+The following commands overwrite the container configuration. Back up the original file and check container paths first.
 
 ```bash
 docker compose cp ./config.json app:/app/config/config.json
@@ -90,7 +99,9 @@ docker compose exec -u root app chown grok:grok /app/config/config.json
 docker compose restart app
 ```
 
-Back up the configuration and data: finish active tasks and stop all services using these volumes first. SQLite uses WAL mode; archiving a live data directory cannot guarantee a consistent backup. These commands archive the persistent volumes using one-off containers while the service is stopped:
+### Backup and restore
+
+Finish active tasks and stop all services using these volumes first. SQLite uses WAL mode; archiving a live data directory cannot guarantee a consistent backup. These commands archive the persistent volumes using one-off containers while the service is stopped:
 
 ```bash
 docker compose stop app

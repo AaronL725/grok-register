@@ -1,6 +1,18 @@
 # Dependency health checks
 
+[Project home](../README.en.md) · [简体中文](health-check.md)
+
 Grok Register provides one health report for Configuration, Browser Runtime, Proxy, Mailbox, CPA, and Grok2API.
+
+## Choose a check
+
+| Entry point | Question |
+| --- | --- |
+| `GET /health` | Is the web service responding? |
+| `check` | Are local dependencies and settings ready? |
+| `check --connectivity` | Can the browser and configured endpoints pass their connection checks? |
+
+Reachability does not guarantee a successful task. For HTTP 409, wait for the active task or maintenance operation to finish.
 
 ## CLI
 
@@ -21,7 +33,7 @@ The command exits with code `0` when all required checks pass and `1` when a req
 ## GUI and WebUI
 
 - GUI: click **静态依赖检查** or **联网依赖检查**.
-- WebUI: click **Static check** or **Connectivity check**.
+- WebUI: open **Checks** on Overview, then choose **Static check** or **Connectivity check**.
 - API: `POST /api/health-check` with `{"connectivity": false}` or `{"connectivity": true}`.
 
 The API is same-origin only, returns `Cache-Control: no-store`, and is rejected while registration or another maintenance operation is running.

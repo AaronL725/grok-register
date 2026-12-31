@@ -1,5 +1,12 @@
 # AdsPower CLI 可选独立集成（实验性）
 
+[项目首页](../README.md) · [English](adspower-cli.en.md)
+
+> [!WARNING]
+> 此集成默认关闭。已有实机记录显示独立 CLI 的 HTTP 接口未强制逐请求鉴权，请勿对外开放。WebUI 登录只保护项目自身的界面与 API。
+
+下方按功能说明支持范围。历史验证记录集中在文末，结论仅适用于记录中的版本与环境。
+
 该功能提供本地诊断、显式确认后的 CLI 安装与启停、既有环境目录查询、人工自有页面验收，以及可选的批量注册指纹环境租约调度。默认关闭，默认 Docker 镜像不增加任何依赖。
 
 在 WebUI 配置中心的 AdsPower CLI 区域保存配置后，可以手动刷新本地诊断。检查服务端 PATH 或专用安装目录中是否存在官方 CLI，以及环境变量 `ADS_API_KEY` 是否非空。不会返回密钥或可执行文件路径。密钥不要写入 JSON 或提交 GitHub。即使两项都存在，状态仍是“运行时连接未验证”。
@@ -28,12 +35,14 @@
 {
   "adspower_enabled": true,
   "adspower_managed_cli_registration": true,
-  "adspower_profile_ids": "已有环境ID1,已有环境ID2",
+  "adspower_profile_ids": "EXISTING_ID_1,EXISTING_ID_2",
   "adspower_profile_limit": 2,
   "adspower_active_limit": 2,
   "proxy_mode": "direct"
 }
 ```
+
+以上 ID 是占位符。结构校验不验证环境是否存在。
 
 运行语义：
 
@@ -89,45 +98,6 @@ ADS_API_KEY='YOUR_KEY' docker compose -f compose.yaml -f compose.adspower.yaml -
 
 **风险边界**：工作流会在第三方托管的临时 GitHub Runner 上执行供应商 CLI，CLI 自身可能暂时把 Key 明文写入运行目录；不能保证供应商不接收、记录或保留凭证。测试应使用可重置的 Key，并在完成后撤销/轮换该 Key，删除 GitHub Environment 中不再使用的 Secret。仅承诺仓库代码和本项目日志不包含明文，不承诺把 Key 提交到公开 Git 历史后再删除就能消除泄露风险。
 
-## 真实环境测试报告核验（2026-12-08）
-
-报告在 Linux 虚拟机上复现了 npm 证书链失败：企业或受限网络需要受信任的 `NODE_EXTRA_CA_CERTS`，有时还需要 `NODE_USE_ENV_PROXY=1`。安装器和本机 CLI 现只透传白名单中的证书、代理配置，不透传 `NODE_OPTIONS`、账户其他凭证或 npm 令牌。安装预览需人工点击，异常仅返回脱敏的固定类别（证书、网络、超时、执行失败）；不会把供应商控制台输出原样发给网页。
-
-对于启动时出现的 `ERROR - ERR` 和 `ERROR - INVALID`，仅能判断供应商拒绝了本次启动；**不能从该信号断定 API Key 失效**。供应商错误提示允许“登录状态无效”或“API Key 错误”两种解释。AdsPower 官网明确说明独立 CLI 不共享 Mac 桌面端的本地缓存/内核；Mac 桌面端显示 Local API 成功并不能证明 Linux 独立运行时已通过认证。官方也允许一个 API Key 在多个设备以无界面方式使用，所以不要单凭不同设备就建议重置 Key。建议先在拥有合法权限的测试机核实 API Key、账号会话/权限、出网 IP、系统时钟和 Node 信任链，再由官方支持确认服务端拒绝的具体原因。
-
-**密钥落盘注意**：AdsPower 官方 CLI 自身可能把 API Key 以明文保存在供应商管理的 `.adspowerCli` store / PID 记录中。项目把这份状态限制在独立的 0700 HOME 下，但不能保证供应商完全不落盘；只能在受信任的隔离用户或容器中使用。**不要手动修改 CLI 的 store JSON 中的 `apiKey` 或 `pid`**：这是供应商内部状态，删除字段可能损坏正常启动/停止。结束使用后先通过官方命令停止，再在确认运行时不再使用的情况下清理整个专用目录。
-
-官方 Local API 文档要求最多 **1 次/秒**，因此项目保留了全局 1 秒限流；UI 可能需要数秒完成多个查询。这是兼容性保护，不是需要绕过的性能缺陷。检查 `/status` 仅表示运行时可达，返回的 `authenticated: null` 和 `profile_permission: not_checked` 不表示登录失败；环境目录请求成功才能进一步证明目录权限。数量上限是用户配置元数据，不等于实际会员权益。
-
-官方 npm 依赖过时/漏洞提示应交由供应商修复，项目不会未经验证替换其依赖；使用固定实际发布版本并在可信部署环境审计供应链。可选 Sidecar 的 `latest` 标签可能漂移，正式部署前应固定经过实际验证的镜像摘要。
-
-## 失败启动后的残留进程处理（2026-12-08）
-
-供应商 CLI 在云端认证被拒绝时可能留下独立的 Node 子进程，即使本地 API 未启动。项目在启动失败后会尝试通过官方 `ads stop` 回收**明确属于本项目安装目录且 PID 与隔离 HOME 中供应商状态文件一致**的子进程；手动停止入口也支持清理此类残留。为了避免 PID 复用导致误杀其他进程，只有在 Linux `/proc` 命令行可核对进程实际路径时才执行自动清理。如果状态文件损坏、版本内部格式变更或进程无法归属，将不发送终止信号，需要人工检查。出现 `runtime_cleanup_failed` 或 `runtime_cleanup_unverified` 时不要反复启动，先核实专用运行时的进程状态。WebUI 无法连接时返回 `authenticated: null`，并不代表 Key 无效。
-
-## 第三轮实机复测与认证边界（2026-12-08）
-
-PR #136 的实机报告验证了失败启动清理、不可达时的认证未知状态和 favicon 路由，报告记录全量测试 590 通过、10 跳过、0 失败。独立运行时启动仍被供应商拒绝；不能把清理成功视为认证成功。
-
-- 桌面 Local API 在安全校验关闭时返回 `code: 0`，只能验证已登录会话及接口可用，不能验证所提交的 Key。请参考[官方 API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)核对安全校验。密钥若被粘贴到对话、报告或共享文件中，应视为可能暴露，并通过官方账号管理重置，不要复用旧值。
-- 官方 [CLI 说明](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)公开支持 `ADS_API_KEY`，并未规定必须先执行 `ads login`。本次报告观察到 npm 2.1.7 内有凭证存储提示提及 `ads login`，但命令帮助中没有该入口；官方 GitHub main 的 package.json 仍为 2.1.6。不能据此认定独立 CLI 必须有桌面会话或 D-Bus/keyring。发布包差异及该提示所属功能须由供应商确认，不要自行替换供应商认证代码或复制会话文件。
-- 报告中的 Linux 测试机无法直连供应商，且采用 TLS 拦截代理。HTTP 200 仅证明收到 HTTP 响应，不证明认证链路与官方预期一致。非公开接口的手工请求和正式 CLI 请求不等价，不能用相同错误码证明密钥有效或无效。超级管理员角色也不能单独证明所有产品和运行时的授权资格。
-- 真实验收仍未通过。请向 AdsPower 支持提供脱敏的 CLI 版本、操作系统/Node 版本、时间、错误类别及网络环境，核实该账号的独立运行时授权、2.1.7 发布来源和凭证存储依赖。不发送密钥、不关闭 TLS 验证、不修改供应商内部认证状态。项目没有实现替代登录或绕过认证的入口。
-
-## macOS 独立运行时报告与安全校验（2026-12-08）
-
-最新报告在 macOS arm64 / CLI 2.1.7 上观察到独立运行时启动成功，但正确、错误和缺失 Authorization 的只读环境查询均返回 code 0。真实桌面 App 在安全校验开启时接受正确 Key，并拒绝不匹配的 Key。这是两条不同认证链路；不能把独立 CLI 的可达性、退出码或只读响应等同于云端认证。报告中内部接口的直接请求不等同于运行时实际请求，区域差异仍是未证实假设。此前版本对照还澄清了 `login` 提示属于另一客户端授权模式，不是普通独立 CLI 的必要前提。
-
-项目现在在返回环境目录或执行人工选择的自有页面测试前，通过相同的只读回环接口检查缺失凭证和错误凭证均被明确拒绝，并检查正确凭证的有效响应。若接口接受任一无效凭证，或者拒绝原因无法确认，项目拒绝继续操作；负向响应不返回给网页、不记录原始数据。检查遵循已有每秒一次限流。此措施仅验证本地接口的认证行为，不证明云端认证或会员授权，也不能替代官方服务自身的访问控制。不要将管理接口暴露到互联网；若校验不生效，应通过官方支持的设置处理，不使用未公开启动参数、内部接口或客户端凭证绕过校验。
-
-报告中的浏览器内核来自既有 App 安装，独立内核安装仍未完成；不能将此标为完整 Linux 验收。本次不扩展平台支持、自动环境管理、第三方注册或供应商内部认证逻辑。
-
-## GitHub Actions 实机结果与独立 CLI 安全校验限制（2026-12-09）
-
-[Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) 在 GitHub-hosted Ubuntu 24.04 / Node.js 22 上成功安装并启动官方 `adspower-browser@2.1.7`。但只读环境目录接口在不发送 Authorization 请求头时仍返回成功，因此检查在第一项负向对照处以 `authentication_not_enforced` 拒绝继续；未执行随机错误 Key 和正确 Key 的后续对照，也未验证浏览器内核或完整浏览器连接。不能据此声称云端认证通过、Key 无效或整个 AdsPower 扩展已经验收成功。
-
-AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)确认安全校验是独立开关，位于「自动化 → API → 安全校验」。其[2025-09-26 更新日志](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26)说明旧账号曾默认关闭、新账号默认开启。与此同时，[官方独立 CLI 源码](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts)和公开命令文档没有列出开启独立 Runtime 安全校验的正式选项；独立 CLI 不共享桌面 App 的本地运行目录。**不能假设切换桌面端设置即可修复独立 CLI，也不能为通过检查而关闭项目的安全验证。** 已在 [Issue #138](https://github.com/AaronL725/grok-register/issues/138) 汇总证据和提交供应商所需回答的问题。取得官方支持的独立 Runtime 安全配置后，才重新执行手动只读验收。
-
 ## 独立 CLI 既有环境只读目录（显式选择，默认关闭）
 
 [最新 GitHub Actions 测试](https://github.com/AaronL725/grok-register/actions/runs/48108198890) 已确认：独立 CLI 成功启动后，Local API 对缺失、错误和正确 Authorization 的三次只读查询均返回成功。而另一项[无真实 Key 的启动对照实验](https://github.com/AaronL725/grok-register/actions/runs/48109113970)显示，全零测试 Key 会令 CLI 启动以退出码 1 结束，未能确认运行服务。这属于**两个不同的认证层级**，后者还不足以证实供应商返回了具体云端认证错误。
@@ -139,22 +109,6 @@ AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/
 使用：在 WebUI 开启 `adspower_enabled` 并保存，按原有按钮安装、启动项目托管的 CLI，然后开启 `adspower_managed_cli_readonly`，保存并点击「检查运行时与既有环境」。出现 `managed_cli_local_process` 只代表验证了本地进程归属，不代表云端授权或逐请求认证。
 
 手动 GitHub Actions 验收现在还会单独运行官方 `ads get-browser-list` 命令，仅检查输出是否包含结构正确的环境目录数据，然后再执行原有严格 HTTP 凭证对照。原始目录结果只保存在临时 Runner，测试结束时清理，不上传、不显示。官方 CLI 只读目录成功与 HTTP 逐请求认证成功是不同的判断；前者不能覆盖后者的失败结果。
-
-
-## 实际浏览器与 CDP 自有页面验收（2026-12-09）
-
-最新手动 [Actions #48111018418](https://github.com/AaronL725/grok-register/actions/runs/48111018418) 证明官方 CLI 2.1.7 在 Ubuntu 上能够启动并执行 `ads get-browser-list`。但随后的 HTTP 请求对随机错误 Key 仍然接受，严格的逐请求安全检查因此失败；此前工作流根本没有尝试启动浏览器内核或连接 CDP，不能把它作为真实浏览器验收。
-
-本项目现在提供**明确启用、单环境、只访问自建页面**的浏览器验收：
-
-1. 在独占、受信任的 Linux 主机 WebUI 中开启 `adspower_enabled`、`adspower_managed_cli_readonly`、`adspower_managed_cli_owned_page`；在 `adspower_profile_ids` 中保存要手动操作的已有环境 ID。后两项分别负责既有环境目录查询和自有页面浏览器测试，默认均关闭。
-2. 如果缺少 Chrome 内核，在 `adspower_kernel_version` 填写与该环境匹配的**具体 Chrome 主版本号**（例如 157），保存设置后，启动项目自己的 CLI，再点击「确认安装 Chrome 内核」。这仅使用官方 `ads download-kernel`，限时执行，并要求最终返回 `completed`，仅下载进度 100% 不算安装完成。不创建新环境、不修改环境指纹。
-3. 点击「检查运行时与既有环境」，在已选择的环境上点击「测试自有页面」。项目检查专用 Linux 运行时与本机 PID、账号启动凭证一致，确认环境尚未打开，再调用官方 `ads open-browser` 启动**一个**环境，获取仅限回环地址的 CDP WebSocket，用 DrissionPage 打开 `data:` 自建页面并核对内容，最后调用官方 `ads close-browser`。启动和关闭是现实浏览器操作，可能影响所选环境的本机会话状态；请使用专门的测试环境。
-4. 也可在同一项目用户下执行 `python -m scripts.adspower_study kernel-install 157 --confirm` 和 `python -m scripts.adspower_study smoke <已保存的环境ID> --confirm`。只有已启用相应设置并具有本机可信运行时时才执行。
-
-手动 GitHub Actions 也新增 `run_owned_browser_smoke`（默认 false）、`download_kernel` 和 `kernel_version` 输入。要让 Actions 实际操作**一个已有的个人测试环境**，先通过 GitHub Settings → Environments → `adspower-acceptance` → Environment secrets，私下设置 `ADS_ACCEPTANCE_PROFILE_ID`（与 `ADS_API_KEY` 同级）；然后在默认分支 Actions 中勾选 `authorized` 和 `run_owned_browser_smoke`，必要时勾选内核安装并填写版本。工作流通过官方 CLI 启动该环境、用 Playwright 连接本机 CDP 验证 `data:` 页面，并主动关闭；不上传环境列表、CDP 地址、Key 或网页内容。内核安装及首次启动在临时 GitHub Runner 上可能较慢，且每次新运行的内核缓存不一定保留。
-
-**验收区分**：`Owned browser/CDP smoke: PASS` 才能证明此次 Linux Runner 的指定环境实际启动并连接页面。HTTP Local API 逐请求鉴权仍由原有独立安全检查判断；其失败可能使整项工作流显示红色，不能抹掉已打印的浏览器验收结果，也不能据此宣称供应商 API 已修复。此功能仅适用于自有测试页，不会将 AdsPower 接入第三方平台注册、规避网站风控或环境轮换。新的代码通过 CI 只能证明代码行为，**不代表真实内核和 CDP 已经被实际验证**。
 
 
 ## 本机环境会话管理（可选，独立于注册）
@@ -254,3 +208,62 @@ docker compose -f compose.yaml -f compose.adspower-managed.yaml up --detach --bu
 ## 自动自有沙箱实机验收
 
 `AdsPower owned sandbox acceptance (automatic)` 在自有浏览器沙箱、相关 CLI 运行时、Docker 镜像或依赖文件的变更合入 `main` 后自动触发。它复用现有 `adspower-acceptance` Environment 中的 `ADS_API_KEY` 与单个专用测试环境 `ADS_ACCEPTANCE_PROFILE_ID`；默认 Chrome 内核版本为 157，可通过 Environment 变量 `ADS_ACCEPTANCE_KERNEL_VERSION` 覆盖。已有 Environment 审批规则仍然生效。自动与手动实机验收共享并发组，测试只针对自有回环沙箱与单个指定环境的生命周期，不运行第三方注册任务。原手动工作流及独立供应商 HTTP 鉴权检查保持不变。没有凭证、内核不匹配或测试失败均不会标记通过。
+
+<details>
+<summary>历史验收记录 · 2026 年 12 月</summary>
+
+## 真实环境测试报告核验（2026-12-08）
+
+报告在 Linux 虚拟机上复现了 npm 证书链失败：企业或受限网络需要受信任的 `NODE_EXTRA_CA_CERTS`，有时还需要 `NODE_USE_ENV_PROXY=1`。安装器和本机 CLI 现只透传白名单中的证书、代理配置，不透传 `NODE_OPTIONS`、账户其他凭证或 npm 令牌。安装预览需人工点击，异常仅返回脱敏的固定类别（证书、网络、超时、执行失败）；不会把供应商控制台输出原样发给网页。
+
+对于启动时出现的 `ERROR - ERR` 和 `ERROR - INVALID`，仅能判断供应商拒绝了本次启动；**不能从该信号断定 API Key 失效**。供应商错误提示允许“登录状态无效”或“API Key 错误”两种解释。AdsPower 官网明确说明独立 CLI 不共享 Mac 桌面端的本地缓存/内核；Mac 桌面端显示 Local API 成功并不能证明 Linux 独立运行时已通过认证。官方也允许一个 API Key 在多个设备以无界面方式使用，所以不要单凭不同设备就建议重置 Key。建议先在拥有合法权限的测试机核实 API Key、账号会话/权限、出网 IP、系统时钟和 Node 信任链，再由官方支持确认服务端拒绝的具体原因。
+
+**密钥落盘注意**：AdsPower 官方 CLI 自身可能把 API Key 以明文保存在供应商管理的 `.adspowerCli` store / PID 记录中。项目把这份状态限制在独立的 0700 HOME 下，但不能保证供应商完全不落盘；只能在受信任的隔离用户或容器中使用。**不要手动修改 CLI 的 store JSON 中的 `apiKey` 或 `pid`**：这是供应商内部状态，删除字段可能损坏正常启动/停止。结束使用后先通过官方命令停止，再在确认运行时不再使用的情况下清理整个专用目录。
+
+官方 Local API 文档要求最多 **1 次/秒**，因此项目保留了全局 1 秒限流；UI 可能需要数秒完成多个查询。这是兼容性保护，不是需要绕过的性能缺陷。检查 `/status` 仅表示运行时可达，返回的 `authenticated: null` 和 `profile_permission: not_checked` 不表示登录失败；环境目录请求成功才能进一步证明目录权限。数量上限是用户配置元数据，不等于实际会员权益。
+
+官方 npm 依赖过时/漏洞提示应交由供应商修复，项目不会未经验证替换其依赖；使用固定实际发布版本并在可信部署环境审计供应链。可选 Sidecar 的 `latest` 标签可能漂移，正式部署前应固定经过实际验证的镜像摘要。
+
+## 失败启动后的残留进程处理（2026-12-08）
+
+供应商 CLI 在云端认证被拒绝时可能留下独立的 Node 子进程，即使本地 API 未启动。项目在启动失败后会尝试通过官方 `ads stop` 回收**明确属于本项目安装目录且 PID 与隔离 HOME 中供应商状态文件一致**的子进程；手动停止入口也支持清理此类残留。为了避免 PID 复用导致误杀其他进程，只有在 Linux `/proc` 命令行可核对进程实际路径时才执行自动清理。如果状态文件损坏、版本内部格式变更或进程无法归属，将不发送终止信号，需要人工检查。出现 `runtime_cleanup_failed` 或 `runtime_cleanup_unverified` 时不要反复启动，先核实专用运行时的进程状态。WebUI 无法连接时返回 `authenticated: null`，并不代表 Key 无效。
+
+## 第三轮实机复测与认证边界（2026-12-08）
+
+PR #136 的实机报告验证了失败启动清理、不可达时的认证未知状态和 favicon 路由，报告记录全量测试 590 通过、10 跳过、0 失败。独立运行时启动仍被供应商拒绝；不能把清理成功视为认证成功。
+
+- 桌面 Local API 在安全校验关闭时返回 `code: 0`，只能验证已登录会话及接口可用，不能验证所提交的 Key。请参考[官方 API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)核对安全校验。密钥若被粘贴到对话、报告或共享文件中，应视为可能暴露，并通过官方账号管理重置，不要复用旧值。
+- 官方 [CLI 说明](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/README.MD)公开支持 `ADS_API_KEY`，并未规定必须先执行 `ads login`。本次报告观察到 npm 2.1.7 内有凭证存储提示提及 `ads login`，但命令帮助中没有该入口；官方 GitHub main 的 package.json 仍为 2.1.6。不能据此认定独立 CLI 必须有桌面会话或 D-Bus/keyring。发布包差异及该提示所属功能须由供应商确认，不要自行替换供应商认证代码或复制会话文件。
+- 报告中的 Linux 测试机无法直连供应商，且采用 TLS 拦截代理。HTTP 200 仅证明收到 HTTP 响应，不证明认证链路与官方预期一致。非公开接口的手工请求和正式 CLI 请求不等价，不能用相同错误码证明密钥有效或无效。超级管理员角色也不能单独证明所有产品和运行时的授权资格。
+- 真实验收仍未通过。请向 AdsPower 支持提供脱敏的 CLI 版本、操作系统/Node 版本、时间、错误类别及网络环境，核实该账号的独立运行时授权、2.1.7 发布来源和凭证存储依赖。不发送密钥、不关闭 TLS 验证、不修改供应商内部认证状态。项目没有实现替代登录或绕过认证的入口。
+
+## macOS 独立运行时报告与安全校验（2026-12-08）
+
+最新报告在 macOS arm64 / CLI 2.1.7 上观察到独立运行时启动成功，但正确、错误和缺失 Authorization 的只读环境查询均返回 code 0。真实桌面 App 在安全校验开启时接受正确 Key，并拒绝不匹配的 Key。这是两条不同认证链路；不能把独立 CLI 的可达性、退出码或只读响应等同于云端认证。报告中内部接口的直接请求不等同于运行时实际请求，区域差异仍是未证实假设。此前版本对照还澄清了 `login` 提示属于另一客户端授权模式，不是普通独立 CLI 的必要前提。
+
+项目现在在返回环境目录或执行人工选择的自有页面测试前，通过相同的只读回环接口检查缺失凭证和错误凭证均被明确拒绝，并检查正确凭证的有效响应。若接口接受任一无效凭证，或者拒绝原因无法确认，项目拒绝继续操作；负向响应不返回给网页、不记录原始数据。检查遵循已有每秒一次限流。此措施仅验证本地接口的认证行为，不证明云端认证或会员授权，也不能替代官方服务自身的访问控制。不要将管理接口暴露到互联网；若校验不生效，应通过官方支持的设置处理，不使用未公开启动参数、内部接口或客户端凭证绕过校验。
+
+报告中的浏览器内核来自既有 App 安装，独立内核安装仍未完成；不能将此标为完整 Linux 验收。本次不扩展平台支持、自动环境管理、第三方注册或供应商内部认证逻辑。
+
+## GitHub Actions 实机结果与独立 CLI 安全校验限制（2026-12-09）
+
+[Run #48105775301](https://github.com/AaronL725/grok-register/actions/runs/48105775301) 在 GitHub-hosted Ubuntu 24.04 / Node.js 22 上成功安装并启动官方 `adspower-browser@2.1.7`。但只读环境目录接口在不发送 Authorization 请求头时仍返回成功，因此检查在第一项负向对照处以 `authentication_not_enforced` 拒绝继续；未执行随机错误 Key 和正确 Key 的后续对照，也未验证浏览器内核或完整浏览器连接。不能据此声称云端认证通过、Key 无效或整个 AdsPower 扩展已经验收成功。
+
+AdsPower 的[官方 Local API 概述](https://localapi-doc-zh.adspower.net/docs/Udx0pH)确认安全校验是独立开关，位于「自动化 → API → 安全校验」。其[2025-09-26 更新日志](https://help.adspower.net/docs/chan-pin-geng-xin-ri-zhi-2025-09-26)说明旧账号曾默认关闭、新账号默认开启。与此同时，[官方独立 CLI 源码](https://github.com/AdsPower/adspower-browser/blob/main/packages/adspower-browser/src/index.ts)和公开命令文档没有列出开启独立 Runtime 安全校验的正式选项；独立 CLI 不共享桌面 App 的本地运行目录。**不能假设切换桌面端设置即可修复独立 CLI，也不能为通过检查而关闭项目的安全验证。** 已在 [Issue #138](https://github.com/AaronL725/grok-register/issues/138) 汇总证据和提交供应商所需回答的问题。取得官方支持的独立 Runtime 安全配置后，才重新执行手动只读验收。
+
+## 实际浏览器与 CDP 自有页面验收（2026-12-09）
+
+最新手动 [Actions #48111018418](https://github.com/AaronL725/grok-register/actions/runs/48111018418) 证明官方 CLI 2.1.7 在 Ubuntu 上能够启动并执行 `ads get-browser-list`。但随后的 HTTP 请求对随机错误 Key 仍然接受，严格的逐请求安全检查因此失败；此前工作流根本没有尝试启动浏览器内核或连接 CDP，不能把它作为真实浏览器验收。
+
+本项目现在提供**明确启用、单环境、只访问自建页面**的浏览器验收：
+
+1. 在独占、受信任的 Linux 主机 WebUI 中开启 `adspower_enabled`、`adspower_managed_cli_readonly`、`adspower_managed_cli_owned_page`；在 `adspower_profile_ids` 中保存要手动操作的已有环境 ID。后两项分别负责既有环境目录查询和自有页面浏览器测试，默认均关闭。
+2. 如果缺少 Chrome 内核，在 `adspower_kernel_version` 填写与该环境匹配的**具体 Chrome 主版本号**（例如 157），保存设置后，启动项目自己的 CLI，再点击「确认安装 Chrome 内核」。这仅使用官方 `ads download-kernel`，限时执行，并要求最终返回 `completed`，仅下载进度 100% 不算安装完成。不创建新环境、不修改环境指纹。
+3. 点击「检查运行时与既有环境」，在已选择的环境上点击「测试自有页面」。项目检查专用 Linux 运行时与本机 PID、账号启动凭证一致，确认环境尚未打开，再调用官方 `ads open-browser` 启动**一个**环境，获取仅限回环地址的 CDP WebSocket，用 DrissionPage 打开 `data:` 自建页面并核对内容，最后调用官方 `ads close-browser`。启动和关闭是现实浏览器操作，可能影响所选环境的本机会话状态；请使用专门的测试环境。
+4. 也可在同一项目用户下执行 `python -m scripts.adspower_study kernel-install 157 --confirm` 和 `python -m scripts.adspower_study smoke <已保存的环境ID> --confirm`。只有已启用相应设置并具有本机可信运行时时才执行。
+
+手动 GitHub Actions 也新增 `run_owned_browser_smoke`（默认 false）、`download_kernel` 和 `kernel_version` 输入。要让 Actions 实际操作**一个已有的个人测试环境**，先通过 GitHub Settings → Environments → `adspower-acceptance` → Environment secrets，私下设置 `ADS_ACCEPTANCE_PROFILE_ID`（与 `ADS_API_KEY` 同级）；然后在默认分支 Actions 中勾选 `authorized` 和 `run_owned_browser_smoke`，必要时勾选内核安装并填写版本。工作流通过官方 CLI 启动该环境、用 Playwright 连接本机 CDP 验证 `data:` 页面，并主动关闭；不上传环境列表、CDP 地址、Key 或网页内容。内核安装及首次启动在临时 GitHub Runner 上可能较慢，且每次新运行的内核缓存不一定保留。
+
+**验收区分**：`Owned browser/CDP smoke: PASS` 才能证明此次 Linux Runner 的指定环境实际启动并连接页面。HTTP Local API 逐请求鉴权仍由原有独立安全检查判断；其失败可能使整项工作流显示红色，不能抹掉已打印的浏览器验收结果，也不能据此宣称供应商 API 已修复。此功能仅适用于自有测试页，不会将 AdsPower 接入第三方平台注册、规避网站风控或环境轮换。新的代码通过 CI 只能证明代码行为，**不代表真实内核和 CDP 已经被实际验证**。
+
+</details>
