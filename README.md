@@ -56,19 +56,10 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
 
 <table width="100%">
   <tr>
-    <td width="50%" align="center" valign="middle">
+    <td width="100%">
       <a href="https://www.ipwo.net/?ref=githubgrokregister">
         <img alt="IPWO住宅代理" src="./assets/ipwo-banner.png" width="100%" />
       </a>
-    </td>
-    <td width="50%" align="center" valign="middle">
-      <a href="https://www.adspower.net/share/ZD0o6F">
-        <img alt="AdsPower指纹浏览器" src="./assets/adspower-banner.png" width="100%" />
-      </a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
       <p><sub>需要稳定的住宅IP？试试<a href="https://www.ipwo.net/?ref=githubgrokregister">IPWO</a>住宅代理。</sub></p>
       <p><sub>
         覆盖 195+ 国家和地区<br>
@@ -78,7 +69,15 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
         适用于自动化注册、账号管理、数据采集及跨境业务场景，可与浏览器自动化工具和代理池灵活搭配。免费试用，折扣码：<strong><code>0205</code></strong> 即可减免 10%。
       </sub></p>
     </td>
-    <td width="50%" valign="top">
+  </tr>
+</table>
+
+<table width="100%">
+  <tr>
+    <td width="100%">
+      <a href="https://www.adspower.net/share/ZD0o6F">
+        <img alt="AdsPower指纹浏览器" src="./assets/adspower-banner.png" width="100%" />
+      </a>
       <p><sub>AdsPower指纹浏览器，全球1000万+出海用户优选的多账号安全管理工具。<br>
         为每个账号创建独立浏览器环境，一台电脑就能安全管理上千个账号，有效降低封号风险，适用于一切账号多开和 IP 隔离业务。<br>
         通过以下链接注册AdsPower，免费领【10环境-周卡】会员一张（在客户端左下角“免费试用”中手动激活领取）：<br>
@@ -86,10 +85,22 @@ Grok Register 是基于 Python 和 Chromium 的注册自动化工具，提供 GU
       </sub></p>
     </td>
   </tr>
+</table>
+
+<table width="100%">
   <tr>
-    <td colspan="2"><sub>广告合作请联系我：<strong><code>2309501984</code></strong></sub></td>
+    <td width="100%">
+      <a href="https://vmcardio.com/zh/register?code=OPLFY8E5WC">
+        <img alt="VMcard · AI代开专用虚拟卡" src="./assets/vmcard-banner.png" width="100%" />
+      </a>
+      <p><sub>VMcard · AI代开专用虚拟卡<br>
+        面向AI订阅工作室及中转站站长，支持ChatGPT Plus/Pro、Claude、Gemini、Cursor等AI订阅及批量代开。提供多地区Visa/Mastercard卡段，支持USDT充值、批量开卡及API自动化管理，开卡仅需<strong><code>$1/张</code></strong>，充值费率<strong><code>1%</code></strong>，可凭业务流水联系<a href="https://t.me/Vmcardio_yuki">商务经理</a>申请专属费率。
+      </sub></p>
+    </td>
   </tr>
 </table>
+
+> <sub>广告合作请联系我：<strong><code>2309501984</code></strong></sub>
 
 ## 项目功能
 

@@ -25,20 +25,21 @@ try:
         deadline = time.monotonic() + 10
         while True:
             result = tab.run_js("""
-                const link = document.querySelector('.sponsor-banner');
-                const image = link?.querySelector('img');
-                if (!image?.complete || !image.naturalWidth) return null;
-                const rect = link.getBoundingClientRect();
-                const section = link.closest('.sponsor-section');
-                const available = section.clientWidth - parseFloat(getComputedStyle(section).paddingLeft) - parseFloat(getComputedStyle(section).paddingRight);
+                const links = [...document.querySelectorAll('.sponsor-banner')];
+                if (links.length !== 2 || links.some(a => !a.querySelector('img')?.naturalWidth)) return null;
+                const section = links[0].closest('.sponsor-section');
                 return {
                     viewport: window.innerWidth,
-                    href: link.href, target: link.target,
-                    width: rect.width, height: rect.height,
-                    naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
-                    availableWidth: available,
-                    left: rect.left, right: rect.right,
-                    positioned: section.previousElementSibling.matches('.metric-grid')
+                    positioned: section.previousElementSibling.matches('.metric-grid'),
+                    banners: links.map(link => {
+                        const image = link.querySelector('img');
+                        const { left, right, top, width, height } = image.getBoundingClientRect();
+                        return {
+                            href: link.href, target: link.target, left, right, top, width, height,
+                            naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
+                            hitHeight: link.getBoundingClientRect().height
+                        };
+                    })
                 };
             """)
             if result and result["viewport"] == width:
@@ -46,12 +47,18 @@ try:
             if time.monotonic() >= deadline:
                 raise AssertionError(f"Sponsor image did not load at viewport {width}: {result}")
             time.sleep(0.1)
-        assert result["href"] == "https://www.adspower.net/share/ZD0o6F", result
-        assert result["target"] == "_blank" and result["positioned"], result
-        assert (result["naturalWidth"], result["naturalHeight"]) == (2048, 240), result
-        assert 0 < result["width"] <= min(result["availableWidth"], 520) + 1, result
-        assert abs(result["height"] - result["width"] * 240 / 2048) < 1, result
-        assert result["left"] >= 0 and result["right"] <= width + 1, result
+        ads, vmcard = result["banners"]
+        assert result["positioned"], result
+        assert ads["href"] == "https://www.adspower.net/share/ZD0o6F", result
+        assert vmcard["href"] == "https://vmcardio.com/zh/register?code=OPLFY8E5WC", result
+        assert ads["right"] < vmcard["left"] and abs(ads["top"] - vmcard["top"]) < 1, result
+        assert abs(ads["width"] - vmcard["width"]) < 1, result
+        for banner in result["banners"]:
+            assert banner["target"] == "_blank" and banner["hitHeight"] >= 44, result
+            assert (banner["naturalWidth"], banner["naturalHeight"]) == (2048, 240), result
+            assert 0 < banner["width"] <= 521, result
+            assert abs(banner["height"] - banner["width"] * 240 / 2048) < 1, result
+            assert banner["left"] >= 0 and banner["right"] <= width + 1, result
         print(f"Sponsor layout passed at {width}px", flush=True)
     check_webui(tab)
     check_visuals(tab)
